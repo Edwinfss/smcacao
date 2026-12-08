@@ -1043,7 +1043,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v62</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v63</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -4018,6 +4018,75 @@ async function guardarUsuarioAdmin(id){
             setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 80);
         }
 
+
+        // Recibo como imagen en blanco y negro, 384 px de ancho (el ancho de las impresoras "gatito" y de 58 mm).
+        function dibujarReciboCanvas(r) {
+            const W = 384, M = 8, c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
+            const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+            const filas = [];
+            const centro = (t, tam = 22, neg = false) => filas.push({ t, tam, neg, al: 'c' });
+            const par = (a, b, tam = 20, neg = false) => filas.push({ a, b, tam, neg });
+            const txt = (t, tam = 18, neg = false) => filas.push({ t, tam, neg, al: 'l' });
+            const sep = () => filas.push({ sep: true });
+            centro(cfg.nombre || 'SM CACAO', 30, true);
+            if (cfg.duenio) centro(cfg.duenio, 18);
+            if (cfg.ruc) centro('RUC ' + cfg.ruc, 18);
+            if (cfg.direccion) centro(cfg.direccion, 18);
+            if (cfg.telefono) centro('Tel. ' + cfg.telefono, 18);
+            filas.push({ gap: 8 });
+            centro('RECIBO DE COMPRA', 20);
+            centro('N° ' + String(c.numero || '—').padStart(6, '0'), 28, true);
+            par('Fecha', f.toLocaleDateString('es-EC') + ' ' + f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), 18);
+            sep();
+            txt('Productor:', 18); txt(r.prov?.nombre || '—', 22, true);
+            par('Cédula', r.prov?.identificacion || '—', 20);
+            sep();
+            r.lineas.forEach(l => { txt(l.prod, 20, true); par(lb(l.lb) + ' lb x $' + l.plb.toFixed(4), dineroP(l.lb * l.plb), 20); txt('= ' + lb(l.lb / 100) + ' qq a $' + (l.plb * 100).toFixed(2) + '/qq', 17); });
+            if (r.nota?.pesadas?.length) txt('Pesadas: ' + r.nota.pesadas.map(p => lb(Number(p.bruto) - Number(p.tara || 0))).join(' + ') + ' lb', 17);
+            sep();
+            par('TOTAL', dineroP(c.total), 28, true);
+            par('Pagado', dineroP(c.pagado), 20);
+            if (Number(c.saldo) > 0.004) par('Le debemos', dineroP(c.saldo), 20, true);
+            if (r.nota?.numero) txt('Nota de campo N° ' + r.nota.numero, 17);
+            sep();
+            centro('¡Gracias por su cacao!', 20, true);
+            centro('Recibo interno de control.', 16); centro('No es un comprobante tributario.', 16);
+            filas.push({ gap: 30 });
+            const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+            const fuente = (tam, neg) => `${neg ? 'bold ' : ''}${tam}px Arial, Helvetica, sans-serif`;
+            // texto largo: se parte en varias líneas
+            const partir = (t, tam, neg, ancho) => { ctx.font = fuente(tam, neg); const pal = String(t).split(' '); const out = []; let l = '';
+                pal.forEach(w => { const prueba = l ? l + ' ' + w : w; if (ctx.measureText(prueba).width > ancho && l) { out.push(l); l = w; } else l = prueba; }); if (l) out.push(l); return out; };
+            let alto = M; const plan = [];
+            filas.forEach(fl => {
+                if (fl.sep) { plan.push({ sep: true, y: alto + 6 }); alto += 14; return; }
+                if (fl.gap) { alto += fl.gap; return; }
+                if (fl.a !== undefined) { plan.push({ ...fl, y: alto + fl.tam }); alto += fl.tam + 8; return; }
+                partir(fl.t, fl.tam, fl.neg, W - 2 * M).forEach(linea => { plan.push({ ...fl, t: linea, y: alto + fl.tam }); alto += fl.tam + 6; });
+            });
+            cv.width = W; cv.height = Math.ceil(alto);
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+            plan.forEach(fl => {
+                if (fl.sep) { ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, fl.y); ctx.lineTo(W - M, fl.y); ctx.stroke(); ctx.setLineDash([]); return; }
+                ctx.font = fuente(fl.tam, fl.neg);
+                if (fl.a !== undefined) { ctx.textAlign = 'left'; ctx.fillText(fl.a, M, fl.y); ctx.textAlign = 'right'; ctx.fillText(fl.b, W - M, fl.y); return; }
+                ctx.textAlign = fl.al === 'c' ? 'center' : 'left'; ctx.fillText(fl.t, fl.al === 'c' ? W / 2 : M, fl.y);
+            });
+            return cv;
+        }
+        async function reciboComoImagen() {
+            if (!_reciboActual) return;
+            const cv = dibujarReciboCanvas(_reciboActual);
+            const nombre = 'recibo-' + String(_reciboActual.compra.numero || 'compra').padStart(6, '0') + '.png';
+            const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+            const archivo = new File([blob], nombre, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+                try { await navigator.share({ files: [archivo], title: 'Recibo de compra' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+            }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+            mostrarToast('Imagen guardada en Descargas. Ábrela desde la app de tu impresora.');
+        }
         function pintarDisponibleVenta() {
             const t = document.getElementById('tipo_cacao_venta')?.value; const el = document.getElementById('venta_disponible'); if (!t || !el) return;
             const lb = Number((bd_inventario[t] || {}).libras || 0);
@@ -6583,6 +6652,7 @@ async function guardarUsuarioAdmin(id){
                 <div class="grid grid-cols-2 gap-2 p-4 border-t">
                     <button type="button" onclick="enviarReciboWhatsApp()" class="font-bold py-3 rounded-lg text-white" style="background:#1B8A3A">WhatsApp</button>
                     <button type="button" onclick="imprimirRecibo()" class="font-bold py-3 rounded-lg text-white" style="background:#2B1A12">🖨️ Imprimir</button>
+                    <button type="button" onclick="reciboComoImagen()" class="border font-bold py-3 rounded-lg col-span-2" style="border-color:#D4AF37;background:#FBF6EC">🖼️ Guardar como imagen (impresora gatito)</button>
                     <button type="button" onclick="compartirRecibo()" class="border font-bold py-3 rounded-lg">Compartir</button>
                     <button type="button" onclick="document.getElementById('modal-recibo').classList.add('hidden')" class="border font-bold py-3 rounded-lg">Cerrar</button>
                 </div>
@@ -6593,7 +6663,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 62;
+  const VERSION_APP = 63;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
