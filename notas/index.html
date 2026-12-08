@@ -207,6 +207,14 @@
     <label for="n-productor">Productor</label>
     <input id="n-productor" list="lista-productores" autocomplete="off" placeholder="Nombre de quien vende">
     <datalist id="lista-productores"></datalist>
+    <p id="n-prod-info" class="suave" style="margin:4px 0 0"></p>
+    <div id="n-prod-datos" class="oculto">
+      <label for="n-cedula">Cédula del productor</label>
+      <input id="n-cedula" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="10 dígitos (para su comprobante)">
+      <p id="n-cedula-msg" class="suave" style="margin:4px 0 0"></p>
+      <label for="n-telefono">Teléfono (WhatsApp)</label>
+      <input id="n-telefono" inputmode="tel" autocomplete="off" placeholder="09XXXXXXXX">
+    </div>
 
     <label>Tipo de cacao</label>
     <div class="seg" id="n-tipo" role="group" aria-label="Tipo de cacao">
@@ -307,7 +315,7 @@ const SUPABASE_URL = 'https://cdtzobqjdpjqgpxfxaof.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_0zCNwxEcvDiKW2gtUvZ-ig_Ky3E_M32';
 const ROLES_PERMITIDOS = ['campo', 'comprador', 'administrador', 'cajero'];
 const K = { bolsa: 'smnotas_bolsa_v1', solicitudes: 'smnotas_eliminar_v1', ocultas: 'smnotas_ocultas_v1', precios: 'smnotas_precios_v1', cola: 'smnotas_cola_v1', perfil: 'smnotas_perfil_v1', saldo: 'smnotas_saldo_v1', notas: 'smnotas_notas_v1',
-            borrador: 'smnotas_borrador_v1', prefs: 'smnotas_prefs_v1' };
+            borrador: 'smnotas_borrador_v1', prefs: 'smnotas_prefs_v1', productores: 'smnotas_productores_v1', colaProd: 'smnotas_colaprod_v1' };
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'smnotas-auth' }
@@ -321,6 +329,20 @@ const libras = x => r2(x).toFixed(2);
 const leer = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* ---------- productores (con cédula para su comprobante) ---------- */
+const normNombre = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+function productoresDb() { return leer(K.productores, []) || []; }
+function buscarProductor(nombre) { const n = normNombre(nombre); return n ? productoresDb().find(p => normNombre(p.nombre) === n) : null; }
+function validarCedulaEC(c) {
+  c = String(c || '').replace(/\D/g, '');
+  if (c.length !== 10) return { ok: false, msg: 'La cédula tiene 10 dígitos.' };
+  const prov = Number(c.slice(0, 2));
+  if (!((prov >= 1 && prov <= 24) || prov === 30) || Number(c[2]) > 5) return { ok: false, msg: 'Esa no parece una cédula ecuatoriana.' };
+  let suma = 0;
+  for (let i = 0; i < 9; i++) { let d = Number(c[i]) * (i % 2 === 0 ? 2 : 1); if (d > 9) d -= 9; suma += d; }
+  return (10 - (suma % 10)) % 10 === Number(c[9]) ? { ok: true, msg: 'Cédula válida.' } : { ok: false, msg: 'El último dígito no cuadra: revisa la cédula.' };
+}
+function telWhatsApp(t) { let d = String(t || '').replace(/\D/g, ''); if (!d) return ''; if (d.startsWith('0')) d = '593' + d.slice(1); else if (d.length === 9) d = '593' + d; return d; }
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -624,10 +646,43 @@ async function refrescarDesdeServidor() {
         if (!ne.error && ne.data && ne.data.pc) guardar(K.precios, ne.data.pc);
       }
     } catch (e) {}
+    try {
+      const pv = await sb.from('proveedores').select('id,nombre,identificacion,telefono,ubicacion').eq('activo', true).order('nombre').limit(5000);
+      if (!pv.error) {
+        const pend = leer(K.colaProd, []);
+        guardar(K.productores, (pv.data || []).filter(x => normNombre(x.nombre) !== 'proveedor general').map(x => {
+          const q = pend.filter(c => normNombre(c.nombre) === normNombre(x.nombre)).pop();
+          return q ? { ...x, identificacion: q.identificacion || x.identificacion, telefono: q.telefono || x.telefono } : x;
+        }));
+      }
+    } catch (e) {}
     const productores = [...new Set((n.data || []).map(x => x.proveedor_nombre))];
     const prefs = leer(K.prefs, {}); prefs.productores = [...new Set([...(prefs.productores || []), ...productores])].slice(0, 200); guardar(K.prefs, prefs);
   } catch (e) { /* sin señal: se queda con lo guardado */ }
   pintarInicio();
+}
+
+/* ---------- envío de datos de productores (cédula / teléfono) ---------- */
+async function enviarProductores() {
+  let cp = leer(K.colaProd, []);
+  while (cp.length) {
+    const it = cp[0];
+    try {
+      const datos = {}; if (it.identificacion) datos.identificacion = it.identificacion; if (it.telefono) datos.telefono = it.telefono;
+      let id = it.id;
+      if (!id) {
+        const patron = it.nombre.replace(/[\\%_]/g, m => '\\' + m);
+        const ex = await sb.from('proveedores').select('id').ilike('nombre', patron).eq('activo', true).limit(1).maybeSingle();
+        if (ex.error) throw ex.error;
+        id = ex.data && ex.data.id;
+      }
+      let r;
+      if (id) r = await sb.from('proveedores').update(datos).eq('id', id);
+      else r = await sb.from('proveedores').insert({ empresa_id: perfil.empresa_id, nombre: it.nombre, ...datos });
+      if (r.error && /fetch|network|Failed|timeout/i.test(r.error.message || '')) break;
+    } catch (e) { if (/fetch|network|Failed|timeout/i.test(e.message || '')) break; }
+    cp = leer(K.colaProd, []); cp.shift(); guardar(K.colaProd, cp);
+  }
 }
 
 /* ---------- envío de notas (cola) ---------- */
@@ -638,6 +693,7 @@ async function sincronizar() {
   try {
     const { data: s } = await sb.auth.getSession();
     if (!s.session) return;
+    await enviarProductores();
     let cola = leer(K.cola, []);
     for (const item of cola.filter(c => c.estado !== 'error')) {
       const { data, error } = await sb.from('notas_compra').insert(item.payload).select('numero,total,libras_netas').single();
@@ -688,7 +744,7 @@ function notaVacia() {
   const prefs = leer(K.prefs, {});
   const tipo = prefs.tipo || 'baba';
   return { tipo, precio: (prefs.precios || {})[tipo] || '', unidad: (prefs.unidades || {})[tipo] || (tipo === 'baba' ? 'tacho' : 'qq'),
-           tara: tipo === 'seco' ? '0' : ((prefs.taras || {})[tipo] || '1.70'), taraOtro: '', pesadas: [], cobro: prefs.cobro || 'peso', pago: 'todo', pagado: '', productor: '', obs: '' };
+           tara: tipo === 'seco' ? '0' : ((prefs.taras || {})[tipo] || '1.70'), taraOtro: '', pesadas: [], cobro: prefs.cobro || 'peso', pago: 'todo', pagado: '', productor: '', cedula: '', telefono: '', obs: '' };
 }
 function notaNueva() { nota = notaVacia(); ponerPrecioDelDia(); return nota; }
 // (una corrección a medias también queda como borrador y se puede seguir)
@@ -726,6 +782,17 @@ function abrirNuevaNota() {
   nota = (b && b.pesadas && b.pesadas.length && confirm('Tienes una nota sin terminar. ¿Seguir con esa?')) ? b : notaNueva();
   pintarFormulario(); mostrar('p-nota');
 }
+function pintarInfoProductor(alCambiarNombre) {
+  const info = $('n-prod-info'), datos = $('n-prod-datos'), msg = $('n-cedula-msg');
+  const nombre = (nota.productor || '').trim();
+  const p = buscarProductor(nombre);
+  if (alCambiarNombre && p) { nota.cedula = ''; nota.telefono = ''; $('n-cedula').value = ''; $('n-telefono').value = p.telefono || ''; nota.telefono = p.telefono || ''; }
+  if (nombre.length < 2) { info.textContent = ''; datos.classList.add('oculto'); return; }
+  if (p && p.identificacion) { info.innerHTML = `✅ C.I. ${esc(p.identificacion)}${p.telefono ? ' · ' + esc(p.telefono) : ''}`; datos.classList.add('oculto'); }
+  else { info.innerHTML = p ? '⚠️ Le falta la cédula: pídesela para su comprobante.' : 'Productor nuevo: pon su cédula y teléfono.'; datos.classList.remove('oculto'); }
+  const ced = (nota.cedula || '').trim();
+  if (!ced) msg.textContent = ''; else { const r = validarCedulaEC(ced); msg.textContent = r.msg; msg.style.color = r.ok ? 'var(--verde, #1B5E20)' : '#B42318'; }
+}
 function pintarFormulario() {
   const corr = nota.corrige;
   $('n-titulo').textContent = corr ? 'Corregir nota' + (corr.numero ? ' N° ' + corr.numero : '') : 'Nueva nota';
@@ -744,7 +811,11 @@ function pintarFormulario() {
     ? 'Pesa cada saco. Un quintal son 100 lb de cacao seco.'
     : 'Pesa cada tacho con todo y tacho; la app descuenta el tacho vacío.';
   const prefs = leer(K.prefs, {});
-  $('lista-productores').innerHTML = (prefs.productores || []).map(p => `<option value="${esc(p)}">`).join('');
+  const nombresDb = productoresDb().map(p => p.nombre);
+  const todos = [...new Set([...nombresDb, ...(prefs.productores || [])])];
+  $('lista-productores').innerHTML = todos.map(p => { const pp = buscarProductor(p); return `<option value="${esc(p)}">${pp && pp.identificacion ? 'C.I. ' + esc(pp.identificacion) : ''}</option>`; }).join('');
+  $('n-cedula').value = nota.cedula || ''; $('n-telefono').value = nota.telefono || '';
+  pintarInfoProductor(false);
   actualizarNota();
 }
 function marcarSeg(id, valor) { $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === valor))); }
@@ -773,11 +844,12 @@ function taraActual() { return nota.tara === 'otro' ? (Number(nota.taraOtro) || 
   if (id === 'n-pago') { nota.pago = v; $('n-pagado').classList.toggle('oculto', v !== 'parte'); if (v === 'parte') $('n-pagado').focus(); }
   marcarSeg(id, v); actualizarNota();
 }));
-[['n-productor', 'productor'], ['n-precio', 'precio'], ['n-tara-otro', 'taraOtro'], ['n-pagado', 'pagado'], ['n-obs', 'obs']]
+[['n-productor', 'productor'], ['n-cedula', 'cedula'], ['n-telefono', 'telefono'], ['n-precio', 'precio'], ['n-tara-otro', 'taraOtro'], ['n-pagado', 'pagado'], ['n-obs', 'obs']]
   .forEach(([id, campo]) => $(id).addEventListener('input', () => {
     let v = $(id).value;
     if (['precio', 'taraOtro', 'pagado'].includes(campo)) { v = limpiarNumero(v); if (v !== $(id).value) $(id).value = v; }
-    nota[campo] = v; if (campo === 'precio') nota.precioAuto = false; actualizarNota();
+    if (campo === 'cedula') { v = v.replace(/\D/g, '').slice(0, 10); if (v !== $(id).value) $(id).value = v; }
+    nota[campo] = v; if (campo === 'precio') nota.precioAuto = false; if (['productor', 'cedula'].includes(campo)) pintarInfoProductor(campo === 'productor'); actualizarNota();
   }));
 
 // Acepta "45,5" o "45.5" (el teclado del celular en español pone coma)
@@ -892,6 +964,8 @@ function guardarNota() {
   if (nota.pago === 'parte' && (nota.pagado === '' || !(Number(nota.pagado) >= 0))) { mensaje('Escribe cuánto le pagaste (puede ser 0).', true); $('n-pagado').focus(); return; }
   const pagado = nota.pago === 'todo' ? c.total : r2(nota.pagado);
   if (pagado > c.total) { mensaje(`Lo pagado (${dinero(pagado)}) no puede ser más que el total (${dinero(c.total)}).`, true); $('n-pagado').focus(); return; }
+  const ced = (nota.cedula || '').trim();
+  if (ced && !validarCedulaEC(ced).ok && !confirm(validarCedulaEC(ced).msg + '\n\n¿Guardar la nota igual?')) { $('n-cedula').focus(); return; }
   const mm = analisisMerma(nota);
   const extra = mm ? `\n\nOjo: ${mm.livianos.length} tacho(s) con menos de ${mm.cf.umbral} lb pagado(s) como tacho entero.` : '';
   if (!confirm(`¿Guardar la nota?\n\n${nota.productor.trim()}\n${NOMBRE_TIPO[nota.tipo]}: ${libras(c.neto)} lb\n${c.tachoEntero ? 'Por tacho entero: ' + c.tachos + ' × ' + dinero(c.precioTacho) + '\n' : ''}Total: ${dinero(c.total)}\nPagado: ${dinero(pagado)}${pagado < c.total ? '\nLe queda debiendo: ' + dinero(c.total - pagado) : ''}${extra}`)) return;
@@ -912,6 +986,15 @@ function guardarNota() {
     observacion: [corr ? (viejaEnCola ? (corr.refPrevia ? `[corrige:${corr.refPrevia}]` : '') : `[corrige:${corr.uuid}]`) : '', c.tachoEntero ? `Pagado por tacho entero: ${c.tachos} × ${dinero(c.precioTacho)}` : '', nota.obs.trim()].filter(Boolean).join('. ').replace(/\]\. /, '] ') || null
   };
   delete payload.empresa_id;   // la pone el servidor
+  const prodConocido = buscarProductor(payload.proveedor_nombre);
+  if (prodConocido && prodConocido.id) payload.proveedor_id = prodConocido.id;
+  const telNuevo = (nota.telefono || '').trim();
+  if (ced || (telNuevo && (!prodConocido || telNuevo !== (prodConocido.telefono || '')))) {
+    const cp = leer(K.colaProd, []); cp.push({ id: prodConocido?.id || null, nombre: payload.proveedor_nombre, identificacion: ced || null, telefono: telNuevo || null }); guardar(K.colaProd, cp);
+    const db = productoresDb(); const i = db.findIndex(x => normNombre(x.nombre) === normNombre(payload.proveedor_nombre));
+    if (i >= 0) db[i] = { ...db[i], identificacion: ced || db[i].identificacion, telefono: telNuevo || db[i].telefono }; else db.push({ id: null, nombre: payload.proveedor_nombre, identificacion: ced || null, telefono: telNuevo || null });
+    guardar(K.productores, db);
+  }
   const vista = { proveedor_nombre: payload.proveedor_nombre, tipo: nota.tipo, libras_netas: c.neto, total: c.total, pagado, fecha };
   if (viejaEnCola) colaActual = colaActual.filter(x => x.client_uuid !== corr.uuid);   // sin enviar: se reemplaza
   colaActual.push({ client_uuid, payload, vista, estado: 'pendiente_envio' }); guardar(K.cola, colaActual);
@@ -950,7 +1033,7 @@ function textoWhatsApp(n) {
   return [
     `*SM CACAO - Nota de compra${n.numero ? ' N° ' + n.numero : ''}*`,
     `Fecha: ${fechaBonita(n.fecha)}`,
-    `Productor: ${n.proveedor_nombre}`,
+    `Productor: ${n.proveedor_nombre}${(() => { const pp = buscarProductor(n.proveedor_nombre); return pp && pp.identificacion ? ' (C.I. ' + pp.identificacion + ')' : ''; })()}`,
     c.tachoEntero ? `${NOMBRE_TIPO[n.tipo]}, por tacho entero: ${c.tachos} × ${dinero(c.precioTacho)}` : `${NOMBRE_TIPO[n.tipo]}, precio $${Number(n.precio).toFixed(2)} ${NOMBRE_UNIDAD[n.unidad]}`,
     '', 'Pesadas:', ...lineas, '',
     `Total neto: ${libras(c.neto)} lb`,
@@ -962,7 +1045,8 @@ function textoWhatsApp(n) {
 }
 $('btn-whatsapp').addEventListener('click', () => {
   if (!ultimaGuardada) return;
-  window.open('https://wa.me/?text=' + encodeURIComponent(textoWhatsApp(ultimaGuardada)), '_blank');
+  const pp = buscarProductor(ultimaGuardada.proveedor_nombre);
+  window.open('https://wa.me/' + telWhatsApp(pp && pp.telefono) + '?text=' + encodeURIComponent(textoWhatsApp(ultimaGuardada)), '_blank');
 });
 $('btn-otra').addEventListener('click', abrirNuevaNota);
 $('btn-ir-inicio').addEventListener('click', () => { mostrar('p-inicio'); pintarInicio(); });

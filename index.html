@@ -370,6 +370,40 @@ document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{try{cargarTodo
         .rep-cmp .rep-big.neg{ background:#FDECEA; }
         .rep-cmp .rep-big b{ font-size:26px; color:var(--sm-verde); }
         .rep-cmp .rep-big.neg b{ color:var(--sm-rojo); }
+
+        /* ===== Productores y recibo ===== */
+        .prod-lista{ display:flex; flex-direction:column; gap:8px; }
+        .prod-item{ display:flex; gap:12px; align-items:center; background:#FBF8F3; border:1px solid var(--sm-borde); border-radius:12px; padding:10px 12px; }
+        .prod-av{ width:40px; height:40px; border-radius:50%; background:#2B1A12; color:#D4AF37; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; flex-shrink:0; }
+        .prod-info{ flex:1; min-width:0; display:flex; flex-direction:column; }
+        .prod-info b{ color:var(--sm-cafe); font-size:15px; }
+        .prod-info small{ color:var(--sm-gris); font-size:12px; }
+        .prod-acc{ display:flex; gap:6px; flex-shrink:0; }
+        .prod-acc button{ border:1px solid #DCCDB8; background:#fff; border-radius:9px; padding:6px 10px; font-size:13px; font-weight:700; color:var(--sm-cafe); }
+        .prov-fila{ display:flex; gap:6px; }
+        .prov-fila button{ flex-shrink:0; border:1px solid #DCCDB8; background:#fff; border-radius:10px; padding:0 12px; font-weight:800; color:#2B1A12; margin-top:4px; }
+        .recibo{ font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; color:#111; max-width:300px; margin:0 auto; }
+        .recibo .rc-cab{ text-align:center; display:flex; flex-direction:column; gap:1px; }
+        .recibo .rc-cab b{ font-size:17px; letter-spacing:.04em; }
+        .recibo .rc-cab span{ font-size:11.5px; }
+        .recibo .rc-tit{ text-align:center; margin:8px 0; font-size:12px; letter-spacing:.08em; }
+        .recibo .rc-tit b{ font-size:16px; }
+        .recibo .rc-l{ display:flex; justify-content:space-between; gap:8px; padding:1px 0; }
+        .recibo .rc-l span:last-child{ text-align:right; }
+        .recibo .rc-prod{ font-weight:700; margin-top:2px; }
+        .recibo .rc-chico{ font-size:11px; color:#444; }
+        .recibo .rc-tot{ font-size:16px; font-weight:800; }
+        .recibo .rc-sep{ border-top:1px dashed #888; margin:6px 0; }
+        .recibo .rc-pie{ text-align:center; font-size:11px; margin-top:4px; }
+        #recibo-print{ display:none; }
+        @media print{
+            body.imprimiendo-recibo > *:not(#recibo-print){ display:none !important; }
+            body.imprimiendo-recibo{ padding:0 !important; background:#fff !important; }
+            body.imprimiendo-recibo #recibo-print{ display:block !important; }
+            body.imprimiendo-recibo #recibo-print .recibo{ width:54mm; max-width:54mm; font-size:10.5px; margin:0; }
+            body.imprimiendo-recibo #recibo-print .rc-cab b{ font-size:13px; }
+            body.imprimiendo-recibo #recibo-print .rc-tot{ font-size:13px; }
+        }
         /* ===== Inicio ===== */
         .dash-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
         .dash-saludo{ color:var(--sm-gris); font-size:14px; margin:0; }
@@ -451,6 +485,7 @@ const PERMISOS_MODULOS = {
   // CAJERO: controla la operación contable diaria:
   // compras, ventas, caja, clientes/proveedores y cuentas.
   compras: ['administrador','comprador','cajero'],
+  productores: ['administrador','comprador','cajero'],
   secado: ['administrador','bodega'],
   ventas: ['administrador','vendedor','cajero'],
   inventario: ['administrador','bodega','cajero'],
@@ -472,7 +507,7 @@ function tienePermiso(modulo){
 
 function aplicarPermisosUI(){
   const rol = (typeof rolUsuario === 'string' && rolUsuario) ? rolUsuario : '';
-  const todosLosModulos = ['dashboard','compras','secado','ventas','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','cotizador','trabajadores','notas_campo','reportes'];
+  const todosLosModulos = ['dashboard','compras','secado','ventas','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','cotizador','trabajadores','notas_campo','reportes','productores'];
 
   todosLosModulos.forEach(modulo => {
     const permitido = rol ? tienePermiso(modulo) : false;
@@ -765,6 +800,7 @@ async function cargarEstadoDesdeBD() {
     if (x.config_calculadora) { config_calculadora = { ...config_calculadora, ...x.config_calculadora }; try { aplicarConfigCalculadora(); } catch (e) {} }
     if (x.precios_campo) window.SM_PRECIOS_CAMPO = x.precios_campo;
     if (Array.isArray(x.notas_ocultas)) window.SM_NOTAS_OCULTAS = x.notas_ocultas;
+    if (x.config_recibo) window.SM_CONFIG_RECIBO = x.config_recibo;
     if (x.finanzas) finanzas = x.finanzas;
     total_abonos_cobrados = Number(x.abonos_cobrados) || 0;
     total_abonos_pagados = Number(x.abonos_pagados) || 0;
@@ -1007,7 +1043,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v61</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v62</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -1016,6 +1052,7 @@ async function manejarSubmitLoginGate(event){
 
         <div class="sb-label">Operación</div>
         <button class="sb-item" data-sec="compras" onclick="showSection('compras')" title="Compras"><svg><use href="#i-cart"/></svg><span>Compras</span></button>
+        <button class="sb-item" data-sec="productores" onclick="showSection('productores')" title="Productores"><svg><use href="#i-worker"/></svg><span>Productores</span></button>
         <button class="sb-item" data-sec="notas_campo" onclick="showSection('notas_campo')" title="Notas de campo"><svg><use href="#i-notes"/></svg><span>Notas de campo</span><span class="nc-badge" style="display:none"></span></button>
         <button class="sb-item" data-sec="secado" onclick="showSection('secado')" title="Proceso de secado"><svg><use href="#i-sun"/></svg><span>Proceso Secado</span></button>
         <button class="sb-item" data-sec="ventas" onclick="showSection('ventas')" title="Ventas"><svg><use href="#i-sale"/></svg><span>Ventas</span></button>
@@ -1088,6 +1125,7 @@ async function manejarSubmitLoginGate(event){
             <div class="mm-section-label">Módulos</div>
             <button onclick="showSection('dashboard')" class="mm-btn"><span>🏠</span><span>Inicio</span></button>
             <button onclick="showSection('compras')" class="mm-btn"><span>🛒</span><span>Compras</span></button>
+            <button onclick="showSection('productores')" class="mm-btn"><span>👨‍🌾</span><span>Productores</span></button>
             <button onclick="showSection('secado')" class="mm-btn"><span>☀️</span><span>Proceso Secado</span></button>
             <button onclick="showSection('ventas')" class="mm-btn"><span>💰</span><span>Ventas</span></button>
             <button onclick="showSection('inventario')" class="mm-btn"><span>📦</span><span>Inventario</span></button>
@@ -1383,8 +1421,13 @@ async function manejarSubmitLoginGate(event){
                 <form id="form-compra" class="space-y-6">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Proveedor</label>
-                            <input type="text" id="proveedor" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="Ej. Juan Pérez">
+                            <label class="block text-sm font-medium text-gray-700">Productor</label>
+                            <div class="prov-fila">
+                                <input type="text" id="proveedor" list="lista-productores-compra" autocomplete="off" oninput="infoProveedorCompra()" onfocus="cargarProductores()" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="Busca o escribe el nombre">
+                                <button type="button" title="Nuevo productor" onclick="abrirModalProductor(null, document.getElementById('proveedor').value, p => { document.getElementById('proveedor').value = p.nombre; infoProveedorCompra(); })">➕</button>
+                            </div>
+                            <datalist id="lista-productores-compra"></datalist>
+                            <p id="prov_info" class="text-xs mt-1 text-gray-600"></p>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Fecha</label>
@@ -1891,6 +1934,32 @@ async function manejarSubmitLoginGate(event){
         </section>
 
         <!-- ================= CLIENTES Y PROVEEDORES ================= -->
+        <!-- ================= PRODUCTORES ================= -->
+        <section id="productores" class="hidden smcacao-section-hidden">
+            <div class="dash-head">
+                <div>
+                    <p class="dash-saludo">Las personas a quienes les compras cacao, con su cédula para darles su recibo</p>
+                    <h1 class="dash-titulo">Productores</h1>
+                </div>
+                <div class="flex gap-2 flex-wrap">
+                    <button type="button" onclick="abrirModalProductor()" class="dash-btn-sec" style="background:#2B1A12;color:#fff;border-color:#2B1A12">➕ Nuevo productor</button>
+                    <button type="button" onclick="abrirDatosRecibo()" class="dash-btn-sec">🧾 Datos del recibo</button>
+                </div>
+            </div>
+            <div class="dash-card dash-mb">
+                <div class="flex gap-2 flex-wrap items-center mb-3">
+                    <input id="prod_buscar" type="search" oninput="pintarProductores()" placeholder="Buscar por nombre o cédula" class="flex-1 border p-2" style="min-width:200px">
+                    <select id="prod_filtro" onchange="pintarProductores()" class="border p-2">
+                        <option value="todos">Todos</option>
+                        <option value="sin_cedula">Sin cédula</option>
+                        <option value="con_cedula">Con cédula</option>
+                    </select>
+                </div>
+                <p id="prod_resumen" class="text-sm text-gray-600 mb-2"></p>
+                <div id="prod_lista" class="prod-lista"><p class="rc-vacio">Cargando…</p></div>
+            </div>
+        </section>
+
         <section id="terceros" class="hidden smcacao-section-hidden">
             <h1 class="text-3xl font-bold text-cacao-dark mb-6">Clientes y Proveedores</h1>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -3112,6 +3181,7 @@ async function guardarUsuarioAdmin(id){
                 config_calculadora,
                 precios_campo: window.SM_PRECIOS_CAMPO || null,
                 notas_ocultas: window.SM_NOTAS_OCULTAS || [],
+                config_recibo: window.SM_CONFIG_RECIBO || null,
                 finanzas,
                 abonos_cobrados: total_abonos_cobrados,
                 abonos_pagados: total_abonos_pagados,
@@ -3161,7 +3231,7 @@ async function guardarUsuarioAdmin(id){
                     bd_cxc = Array.isArray(s.cxc) ? s.cxc : [];
                     bd_cxp = Array.isArray(s.cxp) ? s.cxp : [];
                     if (Array.isArray(s.cotizaciones)) bd_cotizaciones = s.cotizaciones;
-                    if (s.config_calculadora) config_calculadora = { ...config_calculadora, ...s.config_calculadora };
+                    if (s.config_calculadora) config_calculadora = { ...config_calculadora, ...s.config_calculadora }; if (s.config_recibo) window.SM_CONFIG_RECIBO = s.config_recibo;
                     if (s.precios_campo) window.SM_PRECIOS_CAMPO = s.precios_campo;
                     if (Array.isArray(s.notas_ocultas)) window.SM_NOTAS_OCULTAS = s.notas_ocultas;
                     finanzas = s.finanzas || finanzas;
@@ -3200,7 +3270,7 @@ async function guardarUsuarioAdmin(id){
     if (!mostrarModuloProtegido(sectionId)) return;
 
     try{ refrescarFechasFormularios(); }catch(e){}
-    const sections=['dashboard','compras','secado','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','ventas','cotizador','trabajadores','notas_campo','reportes'];
+    const sections=['dashboard','compras','secado','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','ventas','cotizador','trabajadores','notas_campo','reportes','productores'];
     sections.forEach(id=>{
         const e=document.getElementById(id);
         if(e){e.classList.remove('smcacao-section-visible');e.classList.add('smcacao-section-hidden');}
@@ -3227,6 +3297,8 @@ async function guardarUsuarioAdmin(id){
     if(sectionId==='gastos'){ try{ cargarGastosDelMes(); }catch(e){} try{ alternarTrabajadorGasto(); }catch(e){} }
     if(sectionId==='cierre_caja') generarCierreCaja();
     if(sectionId==='reportes'){ try{ cargarReportes(); }catch(e){} }
+    if(sectionId==='productores'){ try{ cargarProductores(true).then(()=>{ _prodStats.t=0; pintarProductores(); }); }catch(e){} }
+    if(sectionId==='compras'){ try{ cargarProductores(); }catch(e){} }
     if(sectionId==='secado'){
         const f=document.getElementById('secar_fecha');
         if(f) f.value = fechaLocalISO();
@@ -3694,6 +3766,258 @@ async function guardarUsuarioAdmin(id){
                 ${exp && ref ? `<div class="rep-big${margen < 0 ? ' neg' : ''}"><p>${margen < 0 ? 'Pierdes' : 'Ganas'} por quintal (antes de gastos)</p><b>${margen < 0 ? '− ' : ''}${$m(Math.abs(margen))}</b>${lbSeco > 0 && costoBodega ? `<p>Si vendes hoy todo el seco de bodega: ${margen < 0 ? 'pérdida' : 'ganancia'} de <b style="font-size:15px">${$m(Math.abs(exp - costoBodega) * lbSeco / 100)}</b></p>` : ''}</div>` : '<div class="rep-big"><p>Escribe el precio del exportador para ver cuánto ganas por quintal.</p></div>'}`;
         }
 
+
+        // ===================== PRODUCTORES Y RECIBOS =====================
+        window.SM_PRODUCTORES = window.SM_PRODUCTORES || [];
+        let _prodCargadoEn = 0;
+        const escP = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const dineroP = n => '$ ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const normNombre = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+
+        async function cargarProductores(forzar) {
+            if (!forzar && Date.now() - _prodCargadoEn < 60000 && SM_PRODUCTORES.length) return SM_PRODUCTORES;
+            if (typeof supabaseClient === 'undefined' || !supabaseClient || !perfilUsuario?.empresa_id) return SM_PRODUCTORES;
+            const { data, error } = await supabaseClient.from('proveedores').select('id,nombre,identificacion,telefono,ubicacion,finca,activo,created_at')
+                .eq('empresa_id', perfilUsuario.empresa_id).eq('activo', true).order('nombre', { ascending: true }).limit(5000);
+            if (!error) { window.SM_PRODUCTORES = (data || []).filter(p => normNombre(p.nombre) !== 'proveedor general'); _prodCargadoEn = Date.now(); }
+            const dl = document.getElementById('lista-productores-compra');
+            if (dl) dl.innerHTML = SM_PRODUCTORES.map(p => `<option value="${escP(p.nombre)}">${p.identificacion ? 'C.I. ' + escP(p.identificacion) : 'sin cédula'}</option>`).join('');
+            return SM_PRODUCTORES;
+        }
+        const buscarProductorPorNombre = nombre => SM_PRODUCTORES.find(p => normNombre(p.nombre) === normNombre(nombre));
+
+        // Cédula ecuatoriana: 10 dígitos, provincia 01–24 (o 30) y dígito verificador módulo 10.
+        function validarCedulaEC(c) {
+            c = String(c || '').replace(/\D/g, '');
+            if (c.length === 13 && c.endsWith('001')) c = c.slice(0, 10); // RUC de persona natural
+            if (c.length !== 10) return { ok: false, msg: 'La cédula tiene 10 dígitos.' };
+            const prov = Number(c.slice(0, 2));
+            if (!((prov >= 1 && prov <= 24) || prov === 30)) return { ok: false, msg: 'Los dos primeros dígitos no son de una provincia.' };
+            if (Number(c[2]) > 5) return { ok: false, msg: 'El tercer dígito no corresponde a una cédula.' };
+            let suma = 0;
+            for (let i = 0; i < 9; i++) { let d = Number(c[i]) * (i % 2 === 0 ? 2 : 1); if (d > 9) d -= 9; suma += d; }
+            const ver = (10 - (suma % 10)) % 10;
+            return ver === Number(c[9]) ? { ok: true, msg: '✅ Cédula válida' } : { ok: false, msg: 'El último dígito no cuadra: revisa la cédula.' };
+        }
+        function revisarCedulaModal() {
+            const v = document.getElementById('mp_cedula').value.trim(); const m = document.getElementById('mp_cedula_msg');
+            if (!v) { m.textContent = ''; return; }
+            const r = validarCedulaEC(v); m.textContent = r.msg; m.style.color = r.ok ? '#1B5E20' : '#B42318';
+            const otro = SM_PRODUCTORES.find(p => p.identificacion && p.identificacion.replace(/\D/g, '') === v.replace(/\D/g, '') && p.id !== document.getElementById('mp_id').value);
+            if (otro) { m.textContent = '⚠️ Esa cédula ya es de ' + otro.nombre; m.style.color = '#B54708'; }
+        }
+
+        let _alGuardarProductor = null;
+        function abrirModalProductor(id, nombrePrevio, alGuardar) {
+            const p = id ? SM_PRODUCTORES.find(x => x.id === id) : null;
+            _alGuardarProductor = alGuardar || null;
+            document.getElementById('mp_titulo').textContent = p ? 'Editar productor' : 'Nuevo productor';
+            document.getElementById('mp_id').value = p?.id || '';
+            document.getElementById('mp_nombre').value = p?.nombre || nombrePrevio || '';
+            document.getElementById('mp_cedula').value = p?.identificacion || '';
+            document.getElementById('mp_telefono').value = p?.telefono || '';
+            document.getElementById('mp_ubicacion').value = p?.ubicacion || '';
+            document.getElementById('mp_finca').value = p?.finca || '';
+            revisarCedulaModal();
+            document.getElementById('modal-productor').classList.remove('hidden');
+            setTimeout(() => document.getElementById(p || nombrePrevio ? 'mp_cedula' : 'mp_nombre').focus(), 50);
+        }
+        function cerrarModalProductor() { document.getElementById('modal-productor').classList.add('hidden'); }
+
+        async function guardarProductor() {
+            const id = document.getElementById('mp_id').value;
+            const nombre = document.getElementById('mp_nombre').value.trim().replace(/\s+/g, ' ');
+            const cedula = document.getElementById('mp_cedula').value.replace(/\D/g, '');
+            if (nombre.length < 3) { mostrarToast('Escribe el nombre completo del productor.', 'error'); return; }
+            if (cedula) {
+                const r = validarCedulaEC(cedula);
+                if (!r.ok && !confirm(r.msg + '\n\n¿Guardar igual?')) return;
+                const otro = SM_PRODUCTORES.find(p => (p.identificacion || '').replace(/\D/g, '') === cedula && p.id !== id);
+                if (otro) { mostrarToast('Esa cédula ya está registrada para ' + otro.nombre + '.', 'error'); return; }
+            }
+            const repetido = SM_PRODUCTORES.find(p => normNombre(p.nombre) === normNombre(nombre) && p.id !== id);
+            if (repetido && !confirm(`Ya hay un productor llamado "${repetido.nombre}". ¿Es otra persona con el mismo nombre?`)) return;
+            const fila = { nombre, identificacion: cedula || null, telefono: document.getElementById('mp_telefono').value.trim() || null,
+                ubicacion: document.getElementById('mp_ubicacion').value.trim() || null, finca: document.getElementById('mp_finca').value.trim() || null };
+            const btn = document.getElementById('mp_guardar'); btn.disabled = true; btn.textContent = 'Guardando…';
+            try {
+                let res;
+                if (id) res = await supabaseClient.from('proveedores').update(fila).eq('id', id).select('id').single();
+                else res = await supabaseClient.from('proveedores').insert({ ...fila, empresa_id: perfilUsuario.empresa_id }).select('id').single();
+                if (res.error) throw res.error;
+                await cargarProductores(true);
+                cerrarModalProductor();
+                mostrarToast('✅ Productor guardado.');
+                try { pintarProductores(); } catch (e) {}
+                try { infoProveedorCompra(); } catch (e) {}
+                if (_alGuardarProductor) _alGuardarProductor(SM_PRODUCTORES.find(p => p.id === res.data.id));
+            } catch (e) { mostrarToast('No se pudo guardar: ' + (e.message || e), 'error'); }
+            finally { btn.disabled = false; btn.textContent = 'Guardar'; }
+        }
+
+        async function desactivarProductor(id) {
+            const p = SM_PRODUCTORES.find(x => x.id === id); if (!p) return;
+            if (!confirm(`¿Quitar a ${p.nombre} de la lista? Sus compras anteriores no se borran.`)) return;
+            const { error } = await supabaseClient.from('proveedores').update({ activo: false }).eq('id', id);
+            if (error) { mostrarToast('No se pudo quitar: ' + error.message, 'error'); return; }
+            await cargarProductores(true); pintarProductores();
+        }
+
+        let _prodStats = { t: 0, mapa: {} };
+        async function pintarProductores() {
+            const box = document.getElementById('prod_lista'); if (!box) return;
+            if (!SM_PRODUCTORES.length) await cargarProductores(true);
+            if (Date.now() - _prodStats.t > 60000) {
+                try {
+                    const { data } = await supabaseClient.from('compras').select('proveedor_id,total,fecha').eq('empresa_id', perfilUsuario.empresa_id).limit(10000);
+                    const mapa = {}; (data || []).forEach(c => { const m = mapa[c.proveedor_id] = mapa[c.proveedor_id] || { n: 0, total: 0, ultima: null }; m.n++; m.total += Number(c.total || 0); if (!m.ultima || c.fecha > m.ultima) m.ultima = c.fecha; });
+                    _prodStats = { t: Date.now(), mapa };
+                } catch (e) {}
+            }
+            const q = normNombre(document.getElementById('prod_buscar')?.value || ''), f = document.getElementById('prod_filtro')?.value || 'todos';
+            let lista = SM_PRODUCTORES.filter(p => (!q || normNombre(p.nombre).includes(q) || (p.identificacion || '').includes(q)) && (f === 'todos' || (f === 'sin_cedula' ? !p.identificacion : !!p.identificacion)));
+            lista.sort((a, b) => (_prodStats.mapa[b.id]?.total || 0) - (_prodStats.mapa[a.id]?.total || 0) || a.nombre.localeCompare(b.nombre));
+            const sinCed = SM_PRODUCTORES.filter(p => !p.identificacion).length;
+            document.getElementById('prod_resumen').innerHTML = `${SM_PRODUCTORES.length} productores · <b style="color:${sinCed ? '#B54708' : '#1B5E20'}">${sinCed ? sinCed + ' sin cédula' : 'todos con cédula'}</b>`;
+            box.innerHTML = lista.length ? lista.map(p => { const s = _prodStats.mapa[p.id];
+                return `<div class="prod-item">
+                    <div class="prod-av">${escP(p.nombre.trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase())}</div>
+                    <div class="prod-info"><b>${escP(p.nombre)}</b>
+                        <small>${p.identificacion ? 'C.I. ' + escP(p.identificacion) : '<span style="color:#B54708;font-weight:700">⚠️ Falta la cédula</span>'}${p.telefono ? ' · ' + escP(p.telefono) : ''}${p.ubicacion ? ' · ' + escP(p.ubicacion) : ''}</small>
+                        ${s ? `<small>${s.n} compra${s.n === 1 ? '' : 's'} · ${dineroP(s.total)}${s.ultima ? ' · última ' + new Date(s.ultima + 'T12:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'short' }) : ''}</small>` : '<small>Sin compras todavía</small>'}
+                    </div>
+                    <div class="prod-acc"><button type="button" onclick="abrirModalProductor('${p.id}')">Editar</button><button type="button" onclick="desactivarProductor('${p.id}')" title="Quitar">✕</button></div>
+                </div>`; }).join('') : '<p class="rc-vacio">No hay productores con ese filtro.</p>';
+        }
+
+        // --- Formulario de compra ---
+        function infoProveedorCompra() {
+            const el = document.getElementById('prov_info'); if (!el) return;
+            const v = document.getElementById('proveedor').value.trim();
+            if (!v) { el.innerHTML = ''; return; }
+            const p = buscarProductorPorNombre(v);
+            if (p) el.innerHTML = p.identificacion ? `✅ C.I. ${escP(p.identificacion)}${p.telefono ? ' · ' + escP(p.telefono) : ''}` : `⚠️ Sin cédula · <a href="#" onclick="abrirModalProductor('${p.id}');return false" style="color:#5C3A21;font-weight:700;text-decoration:underline">agregar cédula</a>`;
+            else el.innerHTML = `Productor nuevo · <a href="#" onclick="abrirModalProductor(null, document.getElementById('proveedor').value, p => { document.getElementById('proveedor').value = p.nombre; infoProveedorCompra(); });return false" style="color:#5C3A21;font-weight:700;text-decoration:underline">➕ guardar sus datos</a>`;
+        }
+        async function resolverProductorId(nombre) {
+            await cargarProductores();
+            const p = buscarProductorPorNombre(nombre);
+            if (p) return p.id;
+            const id = await buscarOCrearTercero('proveedores', nombre);
+            _prodCargadoEn = 0; cargarProductores(true);
+            return id;
+        }
+
+        // --- Datos del negocio para el recibo ---
+        window.SM_CONFIG_RECIBO = window.SM_CONFIG_RECIBO || null;
+        const cfgRecibo = () => ({ nombre: 'SM CACAO', duenio: '', ruc: '', direccion: 'Balzar, Guayas', telefono: '', ...(window.SM_CONFIG_RECIBO || {}) });
+        function abrirDatosRecibo() {
+            const c = cfgRecibo();
+            ['nombre', 'duenio', 'ruc', 'direccion', 'telefono'].forEach(k => document.getElementById('dr_' + k).value = c[k] || '');
+            document.getElementById('modal-datos-recibo').classList.remove('hidden');
+        }
+        async function guardarDatosRecibo() {
+            const c = {}; ['nombre', 'duenio', 'ruc', 'direccion', 'telefono'].forEach(k => c[k] = document.getElementById('dr_' + k).value.trim());
+            window.SM_CONFIG_RECIBO = c;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obtenerEstado())); } catch (e) {}
+            const ok = await guardarEstadoBD();
+            document.getElementById('modal-datos-recibo').classList.add('hidden');
+            mostrarToast(ok ? '✅ Datos del recibo guardados.' : 'Guardado en este equipo; se sube a la nube al sincronizar.');
+        }
+
+        // --- Recibo de compra ---
+        let _reciboActual = null;
+        const NOMBRE_PROD = { 'CACAO-BABA': 'Cacao en baba', 'CACAO-SEMISECO': 'Cacao semiseco', 'CACAO-SECO': 'Cacao seco' };
+        async function asegurarNumeroCompra(compra) {
+            if (compra.numero) return compra.numero;
+            const { data: mx } = await supabaseClient.from('compras').select('numero').eq('empresa_id', perfilUsuario.empresa_id).not('numero', 'is', null).order('numero', { ascending: false }).limit(1);
+            const num = (mx && mx[0] ? Number(mx[0].numero) : 0) + 1;
+            const { error } = await supabaseClient.from('compras').update({ numero: num }).eq('id', compra.id).is('numero', null);
+            if (!error) compra.numero = num;
+            return compra.numero || null;
+        }
+        async function abrirReciboCompra(compraId) {
+            const modal = document.getElementById('modal-recibo'), box = document.getElementById('recibo-contenido');
+            box.innerHTML = '<p class="rc-vacio">Preparando recibo…</p>'; modal.classList.remove('hidden');
+            try {
+                const { data: compra, error } = await supabaseClient.from('compras').select('*').eq('id', compraId).single();
+                if (error) throw error;
+                const [det, prov, nota, prods] = await Promise.all([
+                    supabaseClient.from('detalle_compras').select('cantidad,precio_unitario,producto_id').eq('compra_id', compraId),
+                    compra.proveedor_id ? supabaseClient.from('proveedores').select('nombre,identificacion,telefono,ubicacion').eq('id', compra.proveedor_id).maybeSingle() : Promise.resolve({ data: null }),
+                    supabaseClient.from('notas_compra').select('numero,pesadas,observacion,unidad_precio,precio_ingresado').eq('compra_id', compraId).limit(1).maybeSingle(),
+                    supabaseClient.from('productos').select('id,codigo').eq('empresa_id', perfilUsuario.empresa_id)
+                ]);
+                await asegurarNumeroCompra(compra);
+                const pmap = {}; (prods.data || []).forEach(p => pmap[p.id] = NOMBRE_PROD[p.codigo] || p.codigo);
+                const lineas = (det.data || []).map(d => ({ prod: pmap[d.producto_id] || 'Cacao', lb: Number(d.cantidad || 0), plb: Number(d.precio_unitario || 0) }));
+                _reciboActual = { compra, lineas, prov: prov.data, nota: nota.data, cfg: cfgRecibo() };
+                box.innerHTML = htmlRecibo(_reciboActual);
+            } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudo armar el recibo: ' + escP(e.message || e) + '</p>'; }
+        }
+        function htmlRecibo(r) {
+            const c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
+            const nombreProv = r.prov?.nombre || String(c.notas || '').replace(/^Proveedor:\s*/i, '').split('|')[0].trim() || '—';
+            const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+            const pes = (r.nota?.pesadas || []);
+            return `<div class="rc-cab"><b>${escP(cfg.nombre || 'SM CACAO')}</b>${cfg.duenio ? `<span>${escP(cfg.duenio)}</span>` : ''}${cfg.ruc ? `<span>RUC ${escP(cfg.ruc)}</span>` : ''}${cfg.direccion ? `<span>${escP(cfg.direccion)}</span>` : ''}${cfg.telefono ? `<span>Tel. ${escP(cfg.telefono)}</span>` : ''}</div>
+                <div class="rc-tit">RECIBO DE COMPRA<br><b>N° ${String(c.numero || '—').padStart(6, '0')}</b></div>
+                <div class="rc-l"><span>Fecha</span><span>${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</span></div>
+                <div class="rc-sep"></div>
+                <div class="rc-l"><span>Productor</span><span>${escP(nombreProv)}</span></div>
+                <div class="rc-l"><span>Cédula</span><span>${escP(r.prov?.identificacion || '—')}</span></div>
+                ${r.prov?.ubicacion ? `<div class="rc-l"><span>Dirección</span><span>${escP(r.prov.ubicacion)}</span></div>` : ''}
+                <div class="rc-sep"></div>
+                ${r.lineas.map(l => `<div class="rc-prod">${escP(l.prod)}</div>
+                <div class="rc-l"><span>${lb(l.lb)} lb × $${l.plb.toFixed(4)}</span><span>${dineroP(l.lb * l.plb)}</span></div>
+                <div class="rc-l rc-chico"><span>= ${lb(l.lb / 100)} qq a $${(l.plb * 100).toFixed(2)}/qq</span><span></span></div>`).join('')}
+                ${pes.length ? `<div class="rc-chico" style="margin-top:4px">Pesadas: ${pes.map(p => lb(Number(p.bruto) - Number(p.tara || 0))).join(' + ')} lb</div>` : ''}
+                ${r.nota?.observacion && /tacho entero/i.test(r.nota.observacion) ? `<div class="rc-chico">${escP(r.nota.observacion.replace(/\[corrige:[^\]]*\]\s*/g, ''))}</div>` : ''}
+                <div class="rc-sep"></div>
+                <div class="rc-l rc-tot"><span>TOTAL</span><span>${dineroP(c.total)}</span></div>
+                <div class="rc-l"><span>Pagado</span><span>${dineroP(c.pagado)}</span></div>
+                ${Number(c.saldo) > 0.004 ? `<div class="rc-l"><span>Le debemos</span><span>${dineroP(c.saldo)}</span></div>` : ''}
+                ${r.nota?.numero ? `<div class="rc-chico" style="margin-top:4px">Nota de campo N° ${r.nota.numero}</div>` : ''}
+                <div class="rc-sep"></div>
+                <div class="rc-pie">¡Gracias por su cacao!<br>Recibo interno de control. No es un comprobante tributario.</div>`;
+        }
+        function textoReciboWhatsApp(r) {
+            const c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
+            const nombreProv = r.prov?.nombre || '—';
+            const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+            return [
+                `*${cfg.nombre || 'SM CACAO'} — Recibo de compra N° ${String(c.numero || '—').padStart(6, '0')}*`,
+                `Fecha: ${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}`,
+                `Productor: ${nombreProv}${r.prov?.identificacion ? ' (C.I. ' + r.prov.identificacion + ')' : ''}`, '',
+                ...r.lineas.map(l => `${l.prod}: ${lb(l.lb)} lb × $${l.plb.toFixed(4)} = ${dineroP(l.lb * l.plb)}`),
+                ...(r.nota?.pesadas?.length ? [`Pesadas: ${r.nota.pesadas.map(p => lb(Number(p.bruto) - Number(p.tara || 0))).join(' + ')} lb`] : []), '',
+                `*TOTAL: ${dineroP(c.total)}*`, `Pagado: ${dineroP(c.pagado)}`,
+                ...(Number(c.saldo) > 0.004 ? [`Le debemos: ${dineroP(c.saldo)}`] : []), '',
+                '¡Gracias por su cacao!', '_Recibo interno de control. No es un comprobante tributario._'
+            ].join('\n');
+        }
+        function telWhatsApp(t) { let d = String(t || '').replace(/\D/g, ''); if (!d) return ''; if (d.startsWith('0')) d = '593' + d.slice(1); else if (d.length === 9) d = '593' + d; return d; }
+        function enviarReciboWhatsApp() {
+            if (!_reciboActual) return;
+            const tel = telWhatsApp(_reciboActual.prov?.telefono);
+            window.open(`https://wa.me/${tel}?text=` + encodeURIComponent(textoReciboWhatsApp(_reciboActual)), '_blank');
+        }
+        async function compartirRecibo() {
+            if (!_reciboActual) return;
+            const texto = textoReciboWhatsApp(_reciboActual).replace(/[*_]/g, '');
+            if (navigator.share) { try { await navigator.share({ title: 'Recibo de compra', text: texto }); } catch (e) {} }
+            else { try { await navigator.clipboard.writeText(texto); mostrarToast('Recibo copiado. Pégalo donde quieras.'); } catch (e) { mostrarToast('No se pudo compartir en este equipo.', 'error'); } }
+        }
+        function imprimirRecibo() {
+            if (!_reciboActual) return;
+            const pr = document.getElementById('recibo-print');
+            pr.innerHTML = `<div class="recibo">${htmlRecibo(_reciboActual)}</div>`;
+            document.body.classList.add('imprimiendo-recibo');
+            const fin = () => { document.body.classList.remove('imprimiendo-recibo'); window.removeEventListener('afterprint', fin); };
+            window.addEventListener('afterprint', fin);
+            setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 80);
+        }
+
         function pintarDisponibleVenta() {
             const t = document.getElementById('tipo_cacao_venta')?.value; const el = document.getElementById('venta_disponible'); if (!t || !el) return;
             const lb = Number((bd_inventario[t] || {}).libras || 0);
@@ -3811,7 +4135,7 @@ async function guardarUsuarioAdmin(id){
 
             const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             document.getElementById('resumen-compra').innerHTML = `
-                <p><strong>Proveedor:</strong> ${esc(proveedor)}</p>
+                <p><strong>Productor:</strong> ${esc(proveedor)}${(()=>{try{const pp=buscarProductorPorNombre(proveedor);return pp&&pp.identificacion?' · C.I. '+esc(pp.identificacion):' · <span style="color:#B54708">sin cédula</span>';}catch(e){return '';}})()}</p>
                 <p><strong>Cantidad:</strong> ${esc(peso)} ${esc(unidad)}</p>
                 <p><strong>Precio:</strong> $${esc(precio)}/${esc(unidad)}</p>
                 <p class="text-xl font-bold text-green-dark mt-2">Total: $${total.toFixed(2)}</p>
@@ -3853,7 +4177,7 @@ async function guardarUsuarioAdmin(id){
     const [almacenId, productoId, proveedorId] = await Promise.all([
       obtenerAlmacenId(),
       obtenerProductoId(tipo),
-      buscarOCrearTercero('proveedores', proveedorNombre)
+      resolverProductorId(proveedorNombre)
     ]);
 
     // Guardado REAL: crea la compra, el lote, actualiza inventario y registra
@@ -3896,6 +4220,8 @@ async function guardarUsuarioAdmin(id){
 
     if(typeof window.cargarHistorialComprasFinal==='function') await window.cargarHistorialComprasFinal();
     mostrarToast(`✅ Compra guardada correctamente.`);
+    try{ const pi=document.getElementById('prov_info'); if(pi) pi.innerHTML=''; }catch(e){}
+    try{ abrirReciboCompra(compraId); }catch(e){}
     return true;
 
   }catch(error){
@@ -6052,7 +6378,7 @@ async function guardarUsuarioAdmin(id){
         : `Actualizado · ${rows.length} compra${rows.length===1?'':'s'} registrada${rows.length===1?'':'s'}.`);
 
       if(box) box.innerHTML=rows.slice(0,150).map((r,i)=>{
-        const numero=r.numero??r.id??(i+1);
+        const numero=r.numero??String(r.id||'').slice(0,6);
         const tipo=r.tipo_cacao??r.tipo??r.producto??'Cacao';
         const cantidad=r.cantidad??r.peso??'';
         const unidad=r.unidad??'lb';
@@ -6060,7 +6386,8 @@ async function guardarUsuarioAdmin(id){
         const pagado=r.pagado??null;
         const saldo=r.saldo??null;
         const estado=r.estado??'confirmada';
-        const proveedor=r.proveedor_nombre??r.proveedor??r.notas??'';
+        const _pp=(window.SM_PRODUCTORES||[]).find(x=>x.id===r.proveedor_id);
+        const proveedor=_pp?_pp.nombre:(r.proveedor_nombre??r.proveedor??r.notas??'');
         return `<div class="smcacao-history-item">
           <div class="smcacao-history-meta">${esc(fecha(r.created_at||r.fecha))}</div>
           <div class="smcacao-history-main">🛒 Compra #${esc(numero)}</div>
@@ -6073,6 +6400,7 @@ async function guardarUsuarioAdmin(id){
             · Estado: ${esc(estado)}
             ${proveedor?' · '+esc(String(proveedor).replace(/^Proveedor:\s*/i,'')):''}
           </div>
+          <button type="button" onclick="abrirReciboCompra('${r.id}')" style="margin-top:6px;border:1px solid #DCCDB8;background:#fff;border-radius:9px;padding:5px 10px;font-size:12.5px;font-weight:700;color:#2B1A12">🧾 Recibo</button>
         </div>`;
       }).join('');
     }catch(e){
@@ -6202,10 +6530,70 @@ async function guardarUsuarioAdmin(id){
 })();
 </script>
 
+        <!-- ===== Modal: productor ===== -->
+        <div id="modal-productor" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3" style="background:rgba(43,26,18,.55)">
+            <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl" style="max-height:92vh;overflow:auto">
+                <h3 id="mp_titulo" class="text-xl font-extrabold mb-1" style="color:#2B1A12">Nuevo productor</h3>
+                <p class="text-xs text-gray-500 mb-3">La cédula y el nombre completo son los datos que pide el SRI para la liquidación de compra.</p>
+                <input type="hidden" id="mp_id">
+                <label class="block text-sm font-semibold text-gray-700">Nombre completo *</label>
+                <input id="mp_nombre" class="w-full border p-2 mb-3" placeholder="Ej: Juan Carlos Pérez Mora" autocomplete="off">
+                <label class="block text-sm font-semibold text-gray-700">Cédula</label>
+                <input id="mp_cedula" inputmode="numeric" maxlength="13" class="w-full border p-2" placeholder="10 dígitos" oninput="revisarCedulaModal()">
+                <p id="mp_cedula_msg" class="text-xs mt-1 mb-3"></p>
+                <label class="block text-sm font-semibold text-gray-700">Teléfono (WhatsApp)</label>
+                <input id="mp_telefono" inputmode="tel" class="w-full border p-2 mb-3" placeholder="09XXXXXXXX">
+                <label class="block text-sm font-semibold text-gray-700">Dirección / recinto</label>
+                <input id="mp_ubicacion" class="w-full border p-2 mb-3" placeholder="Ej: Recinto La Guayaquil, Balzar">
+                <label class="block text-sm font-semibold text-gray-700">Finca (opcional)</label>
+                <input id="mp_finca" class="w-full border p-2 mb-4" placeholder="Nombre de la finca">
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="cerrarModalProductor()" class="border font-bold py-3 rounded-lg">Cancelar</button>
+                    <button type="button" id="mp_guardar" onclick="guardarProductor()" class="font-bold py-3 rounded-lg text-white" style="background:#2B1A12">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Modal: datos del recibo ===== -->
+        <div id="modal-datos-recibo" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3" style="background:rgba(43,26,18,.55)">
+            <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl">
+                <h3 class="text-xl font-extrabold mb-1" style="color:#2B1A12">Datos que salen en el recibo</h3>
+                <p class="text-xs text-gray-500 mb-3">Aparecen arriba de cada recibo que le das al productor.</p>
+                <label class="block text-sm font-semibold text-gray-700">Nombre del negocio</label>
+                <input id="dr_nombre" class="w-full border p-2 mb-3" placeholder="SM CACAO">
+                <label class="block text-sm font-semibold text-gray-700">Dueño</label>
+                <input id="dr_duenio" class="w-full border p-2 mb-3" placeholder="Tu nombre">
+                <label class="block text-sm font-semibold text-gray-700">RUC (cuando lo tengas)</label>
+                <input id="dr_ruc" inputmode="numeric" class="w-full border p-2 mb-3" placeholder="Opcional">
+                <label class="block text-sm font-semibold text-gray-700">Dirección</label>
+                <input id="dr_direccion" class="w-full border p-2 mb-3" placeholder="Balzar, Guayas">
+                <label class="block text-sm font-semibold text-gray-700">Teléfono</label>
+                <input id="dr_telefono" inputmode="tel" class="w-full border p-2 mb-4" placeholder="09XXXXXXXX">
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="document.getElementById('modal-datos-recibo').classList.add('hidden')" class="border font-bold py-3 rounded-lg">Cancelar</button>
+                    <button type="button" onclick="guardarDatosRecibo()" class="font-bold py-3 rounded-lg text-white" style="background:#2B1A12">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Modal: recibo de compra ===== -->
+        <div id="modal-recibo" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3" style="background:rgba(43,26,18,.55)">
+            <div class="bg-white rounded-2xl w-full max-w-sm shadow-xl" style="max-height:94vh;display:flex;flex-direction:column">
+                <div style="overflow:auto;padding:16px 16px 4px"><div id="recibo-contenido" class="recibo"></div></div>
+                <div class="grid grid-cols-2 gap-2 p-4 border-t">
+                    <button type="button" onclick="enviarReciboWhatsApp()" class="font-bold py-3 rounded-lg text-white" style="background:#1B8A3A">WhatsApp</button>
+                    <button type="button" onclick="imprimirRecibo()" class="font-bold py-3 rounded-lg text-white" style="background:#2B1A12">🖨️ Imprimir</button>
+                    <button type="button" onclick="compartirRecibo()" class="border font-bold py-3 rounded-lg">Compartir</button>
+                    <button type="button" onclick="document.getElementById('modal-recibo').classList.add('hidden')" class="border font-bold py-3 rounded-lg">Cerrar</button>
+                </div>
+            </div>
+        </div>
+        <div id="recibo-print"></div>
+
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 61;
+  const VERSION_APP = 62;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
