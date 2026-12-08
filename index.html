@@ -1043,7 +1043,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v63</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v64</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -1425,6 +1425,7 @@ async function manejarSubmitLoginGate(event){
                             <div class="prov-fila">
                                 <input type="text" id="proveedor" list="lista-productores-compra" autocomplete="off" oninput="infoProveedorCompra()" onfocus="cargarProductores()" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="Busca o escribe el nombre">
                                 <button type="button" title="Nuevo productor" onclick="abrirModalProductor(null, document.getElementById('proveedor').value, p => { document.getElementById('proveedor').value = p.nombre; infoProveedorCompra(); })">➕</button>
+                                <button type="button" title="El productor no quiere dar sus datos" onclick="document.getElementById('proveedor').value = NOMBRE_SIN_DATOS; infoProveedorCompra();" style="font-size:12px;line-height:1.1">Sin<br>datos</button>
                             </div>
                             <datalist id="lista-productores-compra"></datalist>
                             <p id="prov_info" class="text-xs mt-1 text-gray-600"></p>
@@ -2497,6 +2498,12 @@ async function manejarSubmitLoginGate(event){
                     <thead><tr><th>Mes</th><th>Libras</th><th>Pagado</th><th>Precio promedio / lb</th><th>Equivale a qq seco</th></tr></thead>
                     <tbody id="rep_compras"><tr><td colspan="5">Cargando…</td></tr></tbody>
                 </table></div>
+            </div>
+
+            <div class="dash-card dash-mb">
+                <div class="dash-card-top"><svg class="dash-ico"><use href="#i-shield"/></svg><span>Compras con y sin cédula (este mes)</span><span class="dash-chip" id="rep_ced_chip">—</span></div>
+                <div class="rep-cmp" id="rep_ced"></div>
+                <p class="dash-nota">Solo las compras con cédula se podrán respaldar con liquidación de compra del SRI. Las demás cuentan en tu negocio, pero no como costo ante el SRI.</p>
             </div>
         </section>
 
@@ -3742,10 +3749,31 @@ async function guardarUsuarioAdmin(id){
             document.getElementById('rep_compras').innerHTML = lista.slice().reverse().map(k => { const f = fila[k]; const p = f.lb ? f.pagado / f.lb : 0;
                 return `<tr><td>${nombreMes(k)}</td><td>${Math.round(f.lb).toLocaleString('en-US')} lb</td><td>${$m(f.pagado)}</td><td>${f.lb ? '$ ' + p.toFixed(4) : '—'}</td><td>${f.lb ? (f.lb * rend / 100).toFixed(2) + ' qq' : '—'}</td></tr>`; }).join('');
             d.precioBabaUlt = (() => { for (const k of lista.slice().reverse()) if (fila[k].lb) return fila[k].pagado / fila[k].lb; return 0; })();
+            // --- con / sin cédula (mes actual) ---
+            try { await pintarComprasCedula(); } catch (e) {}
             // --- exportador ---
             const inp = document.getElementById('rep_exp');
             if (inp && !inp.value) { const c = (bd_cotizaciones || [])[0]; if (c && c.exp_qq) inp.value = c.exp_qq; }
             pintarCostoVsExportador();
+        }
+
+        async function pintarComprasCedula() {
+            const box = document.getElementById('rep_ced'); if (!box) return;
+            await cargarProductores();
+            const ini = new Date(); ini.setDate(1); const iniISO = new Date(ini.getTime() - ini.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+            const { data, error } = await supabaseClient.from('compras').select('proveedor_id,total').eq('empresa_id', perfilUsuario.empresa_id).eq('estado', 'confirmada').gte('fecha', iniISO).limit(10000);
+            if (error) throw error;
+            const mapa = {}; (SM_PRODUCTORES || []).forEach(p => mapa[p.id] = p);
+            let con = 0, sinCed = 0, sinDatos = 0, nCon = 0, nSin = 0;
+            (data || []).forEach(c => { const p = mapa[c.proveedor_id]; const t = Number(c.total || 0);
+                if (p && p.identificacion) { con += t; nCon++; } else if (p && esSinDatos(p.nombre)) { sinDatos += t; nSin++; } else { sinCed += t; nSin++; } });
+            const tot = con + sinCed + sinDatos, pct = tot ? con / tot * 100 : 0;
+            const chip = document.getElementById('rep_ced_chip'); chip.textContent = tot ? pct.toFixed(0) + '% con cédula' : 'sin compras';
+            box.innerHTML = `
+                <div><p>Con cédula</p><b style="color:#1B5E20">${dineroP(con)}</b><p>${nCon} compra${nCon === 1 ? '' : 's'}</p></div>
+                <div><p>Sin cédula (falta pedirla)</p><b style="color:#B54708">${dineroP(sinCed)}</b><p>completa en Productores</p></div>
+                <div><p>No quisieron dar datos</p><b style="color:#B42318">${dineroP(sinDatos)}</b><p>"${NOMBRE_SIN_DATOS}"</p></div>
+                <div><p>Total del mes</p><b>${dineroP(tot)}</b><p>${nCon + nSin} compras</p></div>`;
         }
 
         function pintarCostoVsExportador() {
@@ -3769,6 +3797,8 @@ async function guardarUsuarioAdmin(id){
 
         // ===================== PRODUCTORES Y RECIBOS =====================
         window.SM_PRODUCTORES = window.SM_PRODUCTORES || [];
+        const NOMBRE_SIN_DATOS = 'Productor sin datos';
+        const esSinDatos = n => String(n || '').trim().toLowerCase() === NOMBRE_SIN_DATOS.toLowerCase();
         let _prodCargadoEn = 0;
         const escP = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const dineroP = n => '$ ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -3877,13 +3907,13 @@ async function guardarUsuarioAdmin(id){
             const q = normNombre(document.getElementById('prod_buscar')?.value || ''), f = document.getElementById('prod_filtro')?.value || 'todos';
             let lista = SM_PRODUCTORES.filter(p => (!q || normNombre(p.nombre).includes(q) || (p.identificacion || '').includes(q)) && (f === 'todos' || (f === 'sin_cedula' ? !p.identificacion : !!p.identificacion)));
             lista.sort((a, b) => (_prodStats.mapa[b.id]?.total || 0) - (_prodStats.mapa[a.id]?.total || 0) || a.nombre.localeCompare(b.nombre));
-            const sinCed = SM_PRODUCTORES.filter(p => !p.identificacion).length;
+            const sinCed = SM_PRODUCTORES.filter(p => !p.identificacion && !esSinDatos(p.nombre)).length;
             document.getElementById('prod_resumen').innerHTML = `${SM_PRODUCTORES.length} productores · <b style="color:${sinCed ? '#B54708' : '#1B5E20'}">${sinCed ? sinCed + ' sin cédula' : 'todos con cédula'}</b>`;
             box.innerHTML = lista.length ? lista.map(p => { const s = _prodStats.mapa[p.id];
                 return `<div class="prod-item">
                     <div class="prod-av">${escP(p.nombre.trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase())}</div>
                     <div class="prod-info"><b>${escP(p.nombre)}</b>
-                        <small>${p.identificacion ? 'C.I. ' + escP(p.identificacion) : '<span style="color:#B54708;font-weight:700">⚠️ Falta la cédula</span>'}${p.telefono ? ' · ' + escP(p.telefono) : ''}${p.ubicacion ? ' · ' + escP(p.ubicacion) : ''}</small>
+                        <small>${p.identificacion ? 'C.I. ' + escP(p.identificacion) : esSinDatos(p.nombre) ? '<span style="color:#7A6A5C;font-weight:700">Compras de productores que no dieron sus datos</span>' : '<span style="color:#B54708;font-weight:700">⚠️ Falta la cédula</span>'}${p.telefono ? ' · ' + escP(p.telefono) : ''}${p.ubicacion ? ' · ' + escP(p.ubicacion) : ''}</small>
                         ${s ? `<small>${s.n} compra${s.n === 1 ? '' : 's'} · ${dineroP(s.total)}${s.ultima ? ' · última ' + new Date(s.ultima + 'T12:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'short' }) : ''}</small>` : '<small>Sin compras todavía</small>'}
                     </div>
                     <div class="prod-acc"><button type="button" onclick="abrirModalProductor('${p.id}')">Editar</button><button type="button" onclick="desactivarProductor('${p.id}')" title="Quitar">✕</button></div>
@@ -3895,6 +3925,7 @@ async function guardarUsuarioAdmin(id){
             const el = document.getElementById('prov_info'); if (!el) return;
             const v = document.getElementById('proveedor').value.trim();
             if (!v) { el.innerHTML = ''; return; }
+            if (esSinDatos(v)) { el.innerHTML = '<span style="color:#B54708">⚠️ Compra sin datos: el recibo sale sin cédula y esta compra no se podrá respaldar con liquidación del SRI.</span>'; return; }
             const p = buscarProductorPorNombre(v);
             if (p) el.innerHTML = p.identificacion ? `✅ C.I. ${escP(p.identificacion)}${p.telefono ? ' · ' + escP(p.telefono) : ''}` : `⚠️ Sin cédula · <a href="#" onclick="abrirModalProductor('${p.id}');return false" style="color:#5C3A21;font-weight:700;text-decoration:underline">agregar cédula</a>`;
             else el.innerHTML = `Productor nuevo · <a href="#" onclick="abrirModalProductor(null, document.getElementById('proveedor').value, p => { document.getElementById('proveedor').value = p.nombre; infoProveedorCompra(); });return false" style="color:#5C3A21;font-weight:700;text-decoration:underline">➕ guardar sus datos</a>`;
@@ -4204,7 +4235,7 @@ async function guardarUsuarioAdmin(id){
 
             const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             document.getElementById('resumen-compra').innerHTML = `
-                <p><strong>Productor:</strong> ${esc(proveedor)}${(()=>{try{const pp=buscarProductorPorNombre(proveedor);return pp&&pp.identificacion?' · C.I. '+esc(pp.identificacion):' · <span style="color:#B54708">sin cédula</span>';}catch(e){return '';}})()}</p>
+                <p><strong>Productor:</strong> ${esc(proveedor)}${(()=>{try{const pp=buscarProductorPorNombre(proveedor);if(esSinDatos(proveedor)) return ' · <span style="color:#B54708">sin datos (no sirve para liquidación SRI)</span>'; return pp&&pp.identificacion?' · C.I. '+esc(pp.identificacion):' · <span style="color:#B54708">sin cédula</span>';}catch(e){return '';}})()}</p>
                 <p><strong>Cantidad:</strong> ${esc(peso)} ${esc(unidad)}</p>
                 <p><strong>Precio:</strong> $${esc(precio)}/${esc(unidad)}</p>
                 <p class="text-xl font-bold text-green-dark mt-2">Total: $${total.toFixed(2)}</p>
@@ -6663,7 +6694,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 63;
+  const VERSION_APP = 64;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){

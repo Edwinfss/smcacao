@@ -207,7 +207,10 @@
     <label for="n-productor">Productor</label>
     <input id="n-productor" list="lista-productores" autocomplete="off" placeholder="Nombre de quien vende">
     <datalist id="lista-productores"></datalist>
-    <p id="n-prod-info" class="suave" style="margin:4px 0 0"></p>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-top:4px">
+      <p id="n-prod-info" class="suave" style="margin:0;flex:1"></p>
+      <button type="button" id="btn-sin-datos" class="btn-texto" style="padding:2px 0;white-space:nowrap;font-size:.9rem">No quiere dar datos</button>
+    </div>
     <div id="n-prod-datos" class="oculto">
       <label for="n-cedula">Cédula del productor</label>
       <input id="n-cedula" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="10 dígitos (para su comprobante)">
@@ -330,6 +333,8 @@ const leer = (k, def) => { try { const v = localStorage.getItem(k); return v ? J
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* ---------- productores (con cédula para su comprobante) ---------- */
+const NOMBRE_SIN_DATOS = 'Productor sin datos';
+const esSinDatos = n => String(n || '').trim().toLowerCase() === NOMBRE_SIN_DATOS.toLowerCase();
 const normNombre = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
 function productoresDb() { return leer(K.productores, []) || []; }
 function buscarProductor(nombre) { const n = normNombre(nombre); return n ? productoresDb().find(p => normNombre(p.nombre) === n) : null; }
@@ -788,11 +793,16 @@ function pintarInfoProductor(alCambiarNombre) {
   const p = buscarProductor(nombre);
   if (alCambiarNombre && p) { nota.cedula = ''; nota.telefono = ''; $('n-cedula').value = ''; $('n-telefono').value = p.telefono || ''; nota.telefono = p.telefono || ''; }
   if (nombre.length < 2) { info.textContent = ''; datos.classList.add('oculto'); return; }
+  if (esSinDatos(nombre)) { info.innerHTML = '<span style="color:#B54708">⚠️ Sin datos: el comprobante sale sin cédula.</span>'; datos.classList.add('oculto'); nota.cedula = ''; nota.telefono = ''; return; }
   if (p && p.identificacion) { info.innerHTML = `✅ C.I. ${esc(p.identificacion)}${p.telefono ? ' · ' + esc(p.telefono) : ''}`; datos.classList.add('oculto'); }
   else { info.innerHTML = p ? '⚠️ Le falta la cédula: pídesela para su comprobante.' : 'Productor nuevo: pon su cédula y teléfono.'; datos.classList.remove('oculto'); }
   const ced = (nota.cedula || '').trim();
   if (!ced) msg.textContent = ''; else { const r = validarCedulaEC(ced); msg.textContent = r.msg; msg.style.color = r.ok ? 'var(--verde, #1B5E20)' : '#B42318'; }
 }
+$('btn-sin-datos').addEventListener('click', () => {
+  nota.productor = NOMBRE_SIN_DATOS; $('n-productor').value = NOMBRE_SIN_DATOS;
+  pintarInfoProductor(false); actualizarNota();
+});
 function pintarFormulario() {
   const corr = nota.corrige;
   $('n-titulo').textContent = corr ? 'Corregir nota' + (corr.numero ? ' N° ' + corr.numero : '') : 'Nueva nota';
