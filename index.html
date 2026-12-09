@@ -1043,7 +1043,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v64</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v65</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -3941,15 +3941,74 @@ async function guardarUsuarioAdmin(id){
 
         // --- Datos del negocio para el recibo ---
         window.SM_CONFIG_RECIBO = window.SM_CONFIG_RECIBO || null;
-        const cfgRecibo = () => ({ nombre: 'SM CACAO', duenio: '', ruc: '', direccion: 'Balzar, Guayas', telefono: '', ...(window.SM_CONFIG_RECIBO || {}) });
+        // Por defecto el recibo usa el logo de la app (icon-512.png) y no repite el nombre en texto.
+        window._LOGO_APP = null;
+        function prepararLogoApp() {
+            const im = new Image();
+            im.onload = () => { try { window._LOGO_APP = procesarLogo(im, false); } catch (e) {} };
+            im.src = 'icon-512.png';
+        }
+        try { prepararLogoApp(); } catch (e) {}
+        const cfgRecibo = () => {
+            const c = { nombre: '', duenio: '', ruc: '', direccion: 'Balzar, Guayas', telefono: '', ...(window.SM_CONFIG_RECIBO || {}) };
+            if (c.logo === undefined) c.logo = window._LOGO_APP || null;
+            if (!c.logo && !window.SM_CONFIG_RECIBO && !c.nombre) c.nombre = 'SM CACAO';
+            return c;
+        };
+        let _logoTemp = null, _logoOriginal = null;
+        function pintarPrevLogo() {
+            const box = document.getElementById('dr_logo_prev');
+            box.innerHTML = _logoTemp ? `<img src="${_logoTemp}" style="max-width:100%;max-height:100%">` : 'Sin logo';
+        }
+        // Convierte la imagen a blanco y negro puro (como imprime una térmica), máx. 300×140 px.
+        function recortarBordes(img) {   // quita el fondo claro que sobra alrededor del logo
+            const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+            const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0);
+            const { data } = ctx.getImageData(0, 0, cv.width, cv.height);
+            let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+            for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+                const i = (y * cv.width + x) * 4; if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] < 200) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            }
+            if (x1 < 0) return img;
+            const pad = 4; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(cv.width - 1, x1 + pad); y1 = Math.min(cv.height - 1, y1 + pad);
+            const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+            out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+            return out;
+        }
+        function procesarLogo(img0, oscuro) {
+            const img = recortarBordes(img0);
+            const maxW = 320, maxH = 170, k = Math.min(maxW / img.width, maxH / img.height, 1);
+            const w = Math.max(1, Math.round(img.width * k)), hh = Math.max(1, Math.round(img.height * k));
+            const cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+            const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, hh); ctx.drawImage(img, 0, 0, w, hh);
+            const d = ctx.getImageData(0, 0, w, hh), px = d.data, g = new Float32Array(w * hh);
+            for (let i = 0; i < w * hh; i++) { const a = px[i * 4 + 3] / 255; g[i] = (0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) * a + 255 * (1 - a); }
+            const umbral = oscuro ? 215 : 175;   // corte limpio: los colores del logo salen negros y el fondo blanco
+            for (let i = 0; i < w * hh; i++) g[i] = g[i] < umbral ? 0 : 255;
+            for (let i = 0; i < w * hh; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g[i]; px[i * 4 + 3] = 255; }
+            ctx.putImageData(d, 0, 0);
+            return cv.toDataURL('image/png');
+        }
+        function cargarLogoRecibo(input) {
+            const f = input.files && input.files[0]; if (!f) return;
+            const rd = new FileReader();
+            rd.onload = () => { const img = new Image(); img.onload = () => { _logoOriginal = img; _logoTemp = procesarLogo(img, document.getElementById('dr_logo_osc').checked); pintarPrevLogo(); };
+                img.onerror = () => mostrarToast('No se pudo leer esa imagen.', 'error'); img.src = rd.result; };
+            rd.readAsDataURL(f); input.value = '';
+        }
+        function reprocesarLogo() { if (_logoOriginal) { _logoTemp = procesarLogo(_logoOriginal, document.getElementById('dr_logo_osc').checked); pintarPrevLogo(); } }
+        function usarLogoApp() { const im = new Image(); im.onload = () => { _logoOriginal = im; _logoTemp = procesarLogo(im, document.getElementById('dr_logo_osc').checked); pintarPrevLogo(); }; im.src = 'icon-512.png'; }
+        function quitarLogoRecibo() { _logoTemp = null; _logoOriginal = null; pintarPrevLogo(); }
         function abrirDatosRecibo() {
             const c = cfgRecibo();
             ['nombre', 'duenio', 'ruc', 'direccion', 'telefono'].forEach(k => document.getElementById('dr_' + k).value = c[k] || '');
+            _logoTemp = c.logo || null; _logoOriginal = null; document.getElementById('dr_logo_osc').checked = false; pintarPrevLogo();
             document.getElementById('modal-datos-recibo').classList.remove('hidden');
         }
         async function guardarDatosRecibo() {
             const c = {}; ['nombre', 'duenio', 'ruc', 'direccion', 'telefono'].forEach(k => c[k] = document.getElementById('dr_' + k).value.trim());
-            window.SM_CONFIG_RECIBO = c;
+            c.logo = _logoTemp || null;
+            window.SM_CONFIG_RECIBO = c; _logoImgCache = null;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obtenerEstado())); } catch (e) {}
             const ok = await guardarEstadoBD();
             document.getElementById('modal-datos-recibo').classList.add('hidden');
@@ -3991,7 +4050,7 @@ async function guardarUsuarioAdmin(id){
             const nombreProv = r.prov?.nombre || String(c.notas || '').replace(/^Proveedor:\s*/i, '').split('|')[0].trim() || '—';
             const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
             const pes = (r.nota?.pesadas || []);
-            return `<div class="rc-cab"><b>${escP(cfg.nombre || 'SM CACAO')}</b>${cfg.duenio ? `<span>${escP(cfg.duenio)}</span>` : ''}${cfg.ruc ? `<span>RUC ${escP(cfg.ruc)}</span>` : ''}${cfg.direccion ? `<span>${escP(cfg.direccion)}</span>` : ''}${cfg.telefono ? `<span>Tel. ${escP(cfg.telefono)}</span>` : ''}</div>
+            return `<div class="rc-cab">${cfg.logo ? `<img src="${cfg.logo}" alt="" style="max-width:80%;max-height:110px;margin:0 auto 4px;display:block">` : ''}${cfg.nombre ? `<b>${escP(cfg.nombre)}</b>` : ''}${cfg.duenio ? `<span>${escP(cfg.duenio)}</span>` : ''}${cfg.ruc ? `<span>RUC ${escP(cfg.ruc)}</span>` : ''}${cfg.direccion ? `<span>${escP(cfg.direccion)}</span>` : ''}${cfg.telefono ? `<span>Tel. ${escP(cfg.telefono)}</span>` : ''}</div>
                 <div class="rc-tit">RECIBO DE COMPRA<br><b>N° ${String(c.numero || '—').padStart(6, '0')}</b></div>
                 <div class="rc-l"><span>Fecha</span><span>${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</span></div>
                 <div class="rc-sep"></div>
@@ -4051,7 +4110,13 @@ async function guardarUsuarioAdmin(id){
 
 
         // Recibo como imagen en blanco y negro, 384 px de ancho (el ancho de las impresoras "gatito" y de 58 mm).
-        function dibujarReciboCanvas(r) {
+        let _logoImgCache = null;
+        function cargarImagenLogo(src) {
+            if (!src) return Promise.resolve(null);
+            if (_logoImgCache && _logoImgCache.src === src) return Promise.resolve(_logoImgCache);
+            return new Promise(res => { const im = new Image(); im.onload = () => { _logoImgCache = im; res(im); }; im.onerror = () => res(null); im.src = src; });
+        }
+        function dibujarReciboCanvas(r, logoImg) {
             const W = 384, M = 8, c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
             const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
             const filas = [];
@@ -4059,7 +4124,8 @@ async function guardarUsuarioAdmin(id){
             const par = (a, b, tam = 20, neg = false) => filas.push({ a, b, tam, neg });
             const txt = (t, tam = 18, neg = false) => filas.push({ t, tam, neg, al: 'l' });
             const sep = () => filas.push({ sep: true });
-            centro(cfg.nombre || 'SM CACAO', 30, true);
+            if (logoImg) filas.push({ logo: logoImg });
+            if (cfg.nombre) centro(cfg.nombre, 30, true);
             if (cfg.duenio) centro(cfg.duenio, 18);
             if (cfg.ruc) centro('RUC ' + cfg.ruc, 18);
             if (cfg.direccion) centro(cfg.direccion, 18);
@@ -4092,12 +4158,14 @@ async function guardarUsuarioAdmin(id){
             filas.forEach(fl => {
                 if (fl.sep) { plan.push({ sep: true, y: alto + 6 }); alto += 14; return; }
                 if (fl.gap) { alto += fl.gap; return; }
+                if (fl.logo) { const k = Math.min(300 / fl.logo.width, 150 / fl.logo.height, 1.6); const lw = Math.round(fl.logo.width * k), lh = Math.round(fl.logo.height * k); plan.push({ logo: fl.logo, x: Math.round((W - lw) / 2), y: alto, lw, lh }); alto += lh + 8; return; }
                 if (fl.a !== undefined) { plan.push({ ...fl, y: alto + fl.tam }); alto += fl.tam + 8; return; }
                 partir(fl.t, fl.tam, fl.neg, W - 2 * M).forEach(linea => { plan.push({ ...fl, t: linea, y: alto + fl.tam }); alto += fl.tam + 6; });
             });
             cv.width = W; cv.height = Math.ceil(alto);
             ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
             plan.forEach(fl => {
+                if (fl.logo) { ctx.imageSmoothingEnabled = false; ctx.drawImage(fl.logo, fl.x, fl.y, fl.lw, fl.lh); return; }
                 if (fl.sep) { ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, fl.y); ctx.lineTo(W - M, fl.y); ctx.stroke(); ctx.setLineDash([]); return; }
                 ctx.font = fuente(fl.tam, fl.neg);
                 if (fl.a !== undefined) { ctx.textAlign = 'left'; ctx.fillText(fl.a, M, fl.y); ctx.textAlign = 'right'; ctx.fillText(fl.b, W - M, fl.y); return; }
@@ -4107,7 +4175,7 @@ async function guardarUsuarioAdmin(id){
         }
         async function reciboComoImagen() {
             if (!_reciboActual) return;
-            const cv = dibujarReciboCanvas(_reciboActual);
+            const cv = dibujarReciboCanvas(_reciboActual, await cargarImagenLogo(_reciboActual.cfg.logo));
             const nombre = 'recibo-' + String(_reciboActual.compra.numero || 'compra').padStart(6, '0') + '.png';
             const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
             const archivo = new File([blob], nombre, { type: 'image/png' });
@@ -6658,9 +6726,19 @@ async function guardarUsuarioAdmin(id){
         <div id="modal-datos-recibo" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3" style="background:rgba(43,26,18,.55)">
             <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl">
                 <h3 class="text-xl font-extrabold mb-1" style="color:#2B1A12">Datos que salen en el recibo</h3>
-                <p class="text-xs text-gray-500 mb-3">Aparecen arriba de cada recibo que le das al productor.</p>
+                <p class="text-xs text-gray-500 mb-3">Aparecen arriba de cada recibo que le das al productor. Deja vacío lo que no quieras que salga.</p>
+                <label class="block text-sm font-semibold text-gray-700">Logo</label>
+                <div class="flex items-center gap-3 mb-1">
+                    <div id="dr_logo_prev" style="width:120px;height:64px;border:1px dashed #DCCDB8;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;font-size:11px;color:#7A6A5C">Sin logo</div>
+                    <div class="flex flex-col gap-2">
+                        <label class="border font-bold py-2 px-3 rounded-lg text-sm text-center cursor-pointer" style="background:#FBF6EC;border-color:#D4AF37">Subir logo<input id="dr_logo_file" type="file" accept="image/*" class="hidden" onchange="cargarLogoRecibo(this)"></label>
+                        <button type="button" onclick="usarLogoApp()" class="border py-1 px-3 rounded-lg text-xs">Usar logo de SM CACAO</button>
+                        <button type="button" onclick="quitarLogoRecibo()" class="border py-1 px-3 rounded-lg text-xs">Quitar logo</button>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-xs text-gray-600 mb-3"><input type="checkbox" id="dr_logo_osc" onchange="reprocesarLogo()"> Logo más oscuro (si sale muy clarito)</label>
                 <label class="block text-sm font-semibold text-gray-700">Nombre del negocio</label>
-                <input id="dr_nombre" class="w-full border p-2 mb-3" placeholder="SM CACAO">
+                <input id="dr_nombre" class="w-full border p-2 mb-3" placeholder="Vacío = solo el logo">
                 <label class="block text-sm font-semibold text-gray-700">Dueño</label>
                 <input id="dr_duenio" class="w-full border p-2 mb-3" placeholder="Tu nombre">
                 <label class="block text-sm font-semibold text-gray-700">RUC (cuando lo tengas)</label>
@@ -6694,7 +6772,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 64;
+  const VERSION_APP = 65;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
