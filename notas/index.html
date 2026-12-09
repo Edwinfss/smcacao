@@ -1103,7 +1103,6 @@ function dibujarReciboNota(n, logo) {
   par('TOTAL', dinero(n.total), 28, true);
   par('Pagado', dinero(n.pagado ?? n.total), 20);
   if (Number(n.total) - Number(n.pagado ?? n.total) > 0.004) par('Le debemos', dinero(Number(n.total) - Number(n.pagado)), 20, true);
-  txt('Atendió: ' + (perfil?.nombre || perfil?.email || ''), 16);
   sep();
   centro('¡Gracias por su cacao!', 20, true);
   centro('Recibo interno de control.', 16); centro('No es un comprobante tributario.', 16);
@@ -1158,7 +1157,6 @@ function textoWhatsApp(n) {
     `Total neto: ${libras(c.neto)} lb`,
     `*TOTAL: ${dinero(c.total)}*`,
     `Pagado: ${dinero(n.pagado)}`,
-    `Atendió: ${perfil?.nombre || perfil?.email || ''}`,
     '', '_Comprobante interno de control. No es un documento tributario._'
   ].join('\n');
 }
