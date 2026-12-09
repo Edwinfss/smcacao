@@ -1043,7 +1043,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v65</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v66</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -4045,11 +4045,19 @@ async function guardarUsuarioAdmin(id){
                 box.innerHTML = htmlRecibo(_reciboActual);
             } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudo armar el recibo: ' + escP(e.message || e) + '</p>'; }
         }
+        // Si la compra viene de una nota con pesadas, al productor solo se le muestra el peso de la báscula (con el tacho)
+        // y el total; el peso sin tacho queda guardado en la app.
+        function infoBascula(r) {
+            const pes = r.nota?.pesadas || [];
+            if (!pes.length) return null;
+            const te = String(r.nota.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
+            return { pes: pes.map(p => Number(p.bruto)), total: pes.reduce((s, p) => s + Number(p.bruto), 0), tacho: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : '' };
+        }
         function htmlRecibo(r) {
             const c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
             const nombreProv = r.prov?.nombre || String(c.notas || '').replace(/^Proveedor:\s*/i, '').split('|')[0].trim() || '—';
             const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
-            const pes = (r.nota?.pesadas || []);
+            const bas = infoBascula(r);
             return `<div class="rc-cab">${cfg.logo ? `<img src="${cfg.logo}" alt="" style="max-width:80%;max-height:110px;margin:0 auto 4px;display:block">` : ''}${cfg.nombre ? `<b>${escP(cfg.nombre)}</b>` : ''}${cfg.duenio ? `<span>${escP(cfg.duenio)}</span>` : ''}${cfg.ruc ? `<span>RUC ${escP(cfg.ruc)}</span>` : ''}${cfg.direccion ? `<span>${escP(cfg.direccion)}</span>` : ''}${cfg.telefono ? `<span>Tel. ${escP(cfg.telefono)}</span>` : ''}</div>
                 <div class="rc-tit">RECIBO DE COMPRA<br><b>N° ${String(c.numero || '—').padStart(6, '0')}</b></div>
                 <div class="rc-l"><span>Fecha</span><span>${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</span></div>
@@ -4058,11 +4066,13 @@ async function guardarUsuarioAdmin(id){
                 <div class="rc-l"><span>Cédula</span><span>${escP(r.prov?.identificacion || '—')}</span></div>
                 ${r.prov?.ubicacion ? `<div class="rc-l"><span>Dirección</span><span>${escP(r.prov.ubicacion)}</span></div>` : ''}
                 <div class="rc-sep"></div>
-                ${r.lineas.map(l => `<div class="rc-prod">${escP(l.prod)}</div>
+                ${bas ? `<div class="rc-prod">${escP(r.lineas[0]?.prod || 'Cacao')}</div>
+                ${bas.pes.map((v, i) => `<div class="rc-l"><span>Pesada ${i + 1}</span><span>${lb(v)} lb</span></div>`).join('')}
+                <div class="rc-l" style="font-weight:700"><span>Peso en báscula</span><span>${lb(bas.total)} lb</span></div>
+                ${bas.tacho ? `<div class="rc-l"><span>${bas.tacho}</span><span></span></div>` : ''}`
+                : r.lineas.map(l => `<div class="rc-prod">${escP(l.prod)}</div>
                 <div class="rc-l"><span>${lb(l.lb)} lb × $${l.plb.toFixed(4)}</span><span>${dineroP(l.lb * l.plb)}</span></div>
                 <div class="rc-l rc-chico"><span>= ${lb(l.lb / 100)} qq a $${(l.plb * 100).toFixed(2)}/qq</span><span></span></div>`).join('')}
-                ${pes.length ? `<div class="rc-chico" style="margin-top:4px">Pesadas: ${pes.map(p => lb(Number(p.bruto) - Number(p.tara || 0))).join(' + ')} lb</div>` : ''}
-                ${r.nota?.observacion && /tacho entero/i.test(r.nota.observacion) ? `<div class="rc-chico">${escP(r.nota.observacion.replace(/\[corrige:[^\]]*\]\s*/g, ''))}</div>` : ''}
                 <div class="rc-sep"></div>
                 <div class="rc-l rc-tot"><span>TOTAL</span><span>${dineroP(c.total)}</span></div>
                 <div class="rc-l"><span>Pagado</span><span>${dineroP(c.pagado)}</span></div>
@@ -4079,8 +4089,8 @@ async function guardarUsuarioAdmin(id){
                 `*${cfg.nombre || 'SM CACAO'} — Recibo de compra N° ${String(c.numero || '—').padStart(6, '0')}*`,
                 `Fecha: ${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}`,
                 `Productor: ${nombreProv}${r.prov?.identificacion ? ' (C.I. ' + r.prov.identificacion + ')' : ''}`, '',
-                ...r.lineas.map(l => `${l.prod}: ${lb(l.lb)} lb × $${l.plb.toFixed(4)} = ${dineroP(l.lb * l.plb)}`),
-                ...(r.nota?.pesadas?.length ? [`Pesadas: ${r.nota.pesadas.map(p => lb(Number(p.bruto) - Number(p.tara || 0))).join(' + ')} lb`] : []), '',
+                ...(infoBascula(r) ? (b => [r.lineas[0]?.prod || 'Cacao', ...b.pes.map((v, i) => `Pesada ${i + 1}: ${lb(v)} lb`), `Peso en báscula: ${lb(b.total)} lb`, ...(b.tacho ? [b.tacho] : [])])(infoBascula(r))
+                    : r.lineas.map(l => `${l.prod}: ${lb(l.lb)} lb × $${l.plb.toFixed(4)} = ${dineroP(l.lb * l.plb)}`)), '',
                 `*TOTAL: ${dineroP(c.total)}*`, `Pagado: ${dineroP(c.pagado)}`,
                 ...(Number(c.saldo) > 0.004 ? [`Le debemos: ${dineroP(c.saldo)}`] : []), '',
                 '¡Gracias por su cacao!', '_Recibo interno de control. No es un comprobante tributario._'
@@ -4138,8 +4148,9 @@ async function guardarUsuarioAdmin(id){
             txt('Productor:', 18); txt(r.prov?.nombre || '—', 22, true);
             par('Cédula', r.prov?.identificacion || '—', 20);
             sep();
-            r.lineas.forEach(l => { txt(l.prod, 20, true); par(lb(l.lb) + ' lb x $' + l.plb.toFixed(4), dineroP(l.lb * l.plb), 20); txt('= ' + lb(l.lb / 100) + ' qq a $' + (l.plb * 100).toFixed(2) + '/qq', 17); });
-            if (r.nota?.pesadas?.length) txt('Pesadas: ' + r.nota.pesadas.map(p => lb(Number(p.bruto) - Number(p.tara || 0))).join(' + ') + ' lb', 17);
+            const bas = infoBascula(r);
+            if (bas) { txt(r.lineas[0]?.prod || 'Cacao', 20, true); bas.pes.forEach((v, i) => par('Pesada ' + (i + 1), lb(v) + ' lb', 18)); par('Peso en báscula', lb(bas.total) + ' lb', 20, true); if (bas.tacho) txt(bas.tacho, 18); }
+            else r.lineas.forEach(l => { txt(l.prod, 20, true); par(lb(l.lb) + ' lb x $' + l.plb.toFixed(4), dineroP(l.lb * l.plb), 20); txt('= ' + lb(l.lb / 100) + ' qq a $' + (l.plb * 100).toFixed(2) + '/qq', 17); });
             sep();
             par('TOTAL', dineroP(c.total), 28, true);
             par('Pagado', dineroP(c.pagado), 20);
@@ -6772,7 +6783,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 65;
+  const VERSION_APP = 66;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){

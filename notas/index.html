@@ -1094,11 +1094,13 @@ function dibujarReciboNota(n, logo) {
   par('Cédula', pp && pp.identificacion ? pp.identificacion : '—', 19);
   sep();
   txt(NOMBRE_TIPO[n.tipo] || 'Cacao', 20, true);
-  (n.pesadas || []).forEach((p, i) => par(`${i + 1}) ${libras(p.bruto)}${Number(p.tara) ? ' - ' + libras(p.tara) : ''}`, libras(Number(p.bruto) - Number(p.tara || 0)) + ' lb', 17));
-  par('Neto', libras(n.libras_netas) + ' lb', 20, true);
+  // Al productor solo se le muestra lo que marcó la báscula (con el tacho). El peso sin tacho queda en la app.
+  const pes = n.pesadas || [];
+  pes.forEach((p, i) => par(`Pesada ${i + 1}`, libras(p.bruto) + ' lb', 18));
+  if (pes.length) par('Peso en báscula', libras(pes.reduce((s, p) => s + Number(p.bruto), 0)) + ' lb', 20, true);
+  else par('Peso', libras(n.libras_netas) + ' lb', 20, true);
   const te = String(n.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
-  if (te) txt(`Por tacho entero: ${te[1]} × $${Number(te[2].replace(',', '')).toFixed(2)}`, 18);
-  else if (Number(n.precio_lb)) txt(`Precio: $${Number(n.precio_lb).toFixed(4)} por libra`, 18);
+  if (te) txt(`${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}`, 18);
   sep();
   par('TOTAL', dinero(n.total), 28, true);
   par('Pagado', dinero(n.pagado ?? n.total), 20);
@@ -1147,14 +1149,14 @@ window.reciboImagen = async function (uuid) {
 
 function textoWhatsApp(n) {
   const c = calcular({ pesadas: n.pesadas, precio: n.precio, unidad: n.unidad, cobro: n.cobro, tipo: n.tipo });
-  const lineas = n.pesadas.map((p, i) => `${i + 1}) ${libras(p.bruto)}${p.tara ? ' - ' + libras(p.tara) : ''} = ${libras(p.bruto - p.tara)} lb`);
+  const lineas = n.pesadas.map((p, i) => `${i + 1}) ${libras(p.bruto)} lb`);
   return [
     `*SM CACAO - Nota de compra${n.numero ? ' N° ' + n.numero : ''}*`,
     `Fecha: ${fechaBonita(n.fecha)}`,
     `Productor: ${n.proveedor_nombre}${(() => { const pp = buscarProductor(n.proveedor_nombre); return pp && pp.identificacion ? ' (C.I. ' + pp.identificacion + ')' : ''; })()}`,
-    c.tachoEntero ? `${NOMBRE_TIPO[n.tipo]}, por tacho entero: ${c.tachos} × ${dinero(c.precioTacho)}` : `${NOMBRE_TIPO[n.tipo]}, precio $${Number(n.precio).toFixed(2)} ${NOMBRE_UNIDAD[n.unidad]}`,
-    '', 'Pesadas:', ...lineas, '',
-    `Total neto: ${libras(c.neto)} lb`,
+    c.tachoEntero ? `${NOMBRE_TIPO[n.tipo]}: ${c.tachos} tacho${c.tachos === 1 ? '' : 's'} × ${dinero(c.precioTacho)}` : NOMBRE_TIPO[n.tipo],
+    '', 'Pesadas en báscula:', ...lineas, '',
+    `Peso en báscula: ${libras(c.bruto)} lb`,
     `*TOTAL: ${dinero(c.total)}*`,
     `Pagado: ${dinero(n.pagado)}`,
     '', '_Comprobante interno de control. No es un documento tributario._'
