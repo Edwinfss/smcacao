@@ -291,7 +291,8 @@
       <div class="total num" id="g-total"></div>
       <div class="suave num" id="g-detalle"></div>
     </div>
-    <p><button class="btn btn-hoja" type="button" id="btn-whatsapp">Enviar al productor por WhatsApp</button></p>
+    <p><button class="btn btn-hoja" type="button" id="btn-recibo-img">🖼️ Recibo para imprimir</button></p>
+    <p><button class="btn btn-borde" type="button" id="btn-whatsapp">Enviar al productor por WhatsApp</button></p>
     <p><button class="btn btn-borde" type="button" id="btn-otra">Nueva nota</button></p>
     <p class="centro"><button class="btn-texto" type="button" id="btn-ir-inicio">Ir al inicio</button></p>
   </section>
@@ -318,7 +319,7 @@ const SUPABASE_URL = 'https://cdtzobqjdpjqgpxfxaof.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_0zCNwxEcvDiKW2gtUvZ-ig_Ky3E_M32';
 const ROLES_PERMITIDOS = ['campo', 'comprador', 'administrador', 'cajero'];
 const K = { bolsa: 'smnotas_bolsa_v1', solicitudes: 'smnotas_eliminar_v1', ocultas: 'smnotas_ocultas_v1', precios: 'smnotas_precios_v1', cola: 'smnotas_cola_v1', perfil: 'smnotas_perfil_v1', saldo: 'smnotas_saldo_v1', notas: 'smnotas_notas_v1',
-            borrador: 'smnotas_borrador_v1', prefs: 'smnotas_prefs_v1', productores: 'smnotas_productores_v1', colaProd: 'smnotas_colaprod_v1' };
+            borrador: 'smnotas_borrador_v1', prefs: 'smnotas_prefs_v1', productores: 'smnotas_productores_v1', colaProd: 'smnotas_colaprod_v1', cfgRecibo: 'smnotas_cfgrecibo_v1' };
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'smnotas-auth' }
@@ -546,6 +547,7 @@ function pintarInicio() {
       <div class="arriba"><b>${n.numero ? 'N° ' + n.numero + ' ' : ''}${esc(n.proveedor_nombre)}</b><span class="monto num">${dinero(n.total)}</span></div>
       <div class="suave num">${fechaBonita(n.fecha)}, ${esc((NOMBRE_TIPO[n.tipo] || n.tipo).toLowerCase())}, ${libras(n.libras_netas)} lb</div>
       <span class="estado ${cls}">${txt}</span>
+      ${['pendiente', 'aprobada', 'sinenviar'].includes(n.estado) && n.client_uuid ? `<button class="btn-texto" style="padding-left:0" onclick="reciboImagen('${n.client_uuid}')">🖼️ Recibo para imprimir</button>` : ''}
       ${n.estado === 'corregida' ? `<div class="suave">La reemplazaste con una corrección. El dueño la anula al aprobar la nueva.</div>` : ''}
       ${n.estado === 'eliminada' ? `<div class="suave">La eliminaste. Ya no cuenta en tu plata; al dueño le aparece anulada.</div>` : ''}
       ${['pendiente', 'sinenviar', 'error'].includes(n.estado) ? `<div style="display:flex;gap:18px"><button class="btn-texto" style="padding-left:0" onclick="corregirNota('${n.client_uuid}')">✏️ Corregir</button><button class="btn-texto" style="padding-left:0;color:var(--rojo)" onclick="eliminarNota('${n.client_uuid}')">🗑️ Eliminar</button></div>` : ''}
@@ -650,6 +652,10 @@ async function refrescarDesdeServidor() {
         const ne = await sb.from('negocio_estado').select('pc:estado->precios_campo').eq('negocio_codigo', 'SM-CACAO').maybeSingle();
         if (!ne.error && ne.data && ne.data.pc) guardar(K.precios, ne.data.pc);
       }
+    } catch (e) {}
+    try {   // datos del recibo (logo, dirección, teléfono) que el dueño pone en SM CACAO
+      const cr = await sb.from('negocio_estado').select('cr:estado->config_recibo').eq('negocio_codigo', 'SM-CACAO').maybeSingle();
+      if (!cr.error && cr.data) { if (cr.data.cr) guardar(K.cfgRecibo, cr.data.cr); else localStorage.removeItem(K.cfgRecibo); }
     } catch (e) {}
     try {
       const pv = await sb.from('proveedores').select('id,nombre,identificacion,telefono,ubicacion').eq('activo', true).order('nombre').limit(5000);
@@ -1037,6 +1043,109 @@ function guardarNota() {
   });
 }
 
+/* ---------- recibo como imagen (para impresoras térmicas tipo "gatito" o de 58 mm) ---------- */
+function configRecibo() { return { direccion: 'Balzar, Guayas', telefono: '', nombre: '', ruc: '', ...(leer(K.cfgRecibo, null) || {}) }; }
+let _logoNotas = null;
+function procesarLogoNotas(img) {
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) { const i = (y * cv.width + x) * 4; if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 200) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = cv.width - 1; y1 = cv.height - 1; }
+  const sw = x1 - x0 + 1, sh = y1 - y0 + 1, k = Math.min(300 / sw, 150 / sh, 1.6);
+  const out = document.createElement('canvas'); out.width = Math.round(sw * k); out.height = Math.round(sh * k);
+  const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, x0, y0, sw, sh, 0, 0, out.width, out.height);
+  const im = o.getImageData(0, 0, out.width, out.height), p = im.data;
+  for (let i = 0; i < p.length; i += 4) { const v = (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]) < 175 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; }
+  o.putImageData(im, 0, 0); return out;
+}
+function cargarLogoNotas() {
+  const cfg = configRecibo();
+  if (cfg.logo === null) return Promise.resolve(null);                 // el dueño quitó el logo
+  const src = cfg.logo || './icon-512.png';                          // por defecto, el logo de SM CACAO
+  if (_logoNotas && _logoNotas.src === src) return Promise.resolve(_logoNotas.cv);
+  return new Promise(res => { const im = new Image(); im.onload = () => { try { const cv = cfg.logo ? im : procesarLogoNotas(im); _logoNotas = { src, cv }; res(cv); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = src; });
+}
+function datosNotaRecibo(uuid) {
+  const enCola = leer(K.cola, []).find(c => c.client_uuid === uuid);
+  if (enCola) return { ...enCola.payload, ...enCola.vista, numero: null, client_uuid: uuid };
+  return leer(K.notas, []).find(n => n.client_uuid === uuid) || null;
+}
+function dibujarReciboNota(n, logo) {
+  const W = 384, M = 8, cfg = configRecibo();
+  const filas = [], pp = buscarProductor(n.proveedor_nombre);
+  const centro = (t, tam = 20, neg = false) => filas.push({ t, tam, neg, al: 'c' });
+  const par = (a, b, tam = 20, neg = false) => filas.push({ a, b, tam, neg });
+  const txt = (t, tam = 18, neg = false) => filas.push({ t, tam, neg, al: 'l' });
+  const sep = () => filas.push({ sep: true });
+  if (logo) filas.push({ logo });
+  if (cfg.nombre) centro(cfg.nombre, 28, true);
+  if (cfg.ruc) centro('RUC ' + cfg.ruc, 17);
+  if (cfg.direccion) centro(cfg.direccion, 18);
+  if (cfg.telefono) centro('Tel. ' + cfg.telefono, 18);
+  filas.push({ gap: 6 });
+  centro('RECIBO DE COMPRA', 20);
+  centro(n.numero ? 'Nota N° ' + n.numero : 'Nota sin número todavía', n.numero ? 28 : 20, true);
+  const f = n.creada_en_celular ? new Date(n.creada_en_celular) : new Date();
+  par('Fecha', fechaBonita(n.fecha) + ' ' + f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), 17);
+  sep();
+  txt('Productor:', 17); txt(n.proveedor_nombre || '—', 22, true);
+  par('Cédula', pp && pp.identificacion ? pp.identificacion : '—', 19);
+  sep();
+  txt(NOMBRE_TIPO[n.tipo] || 'Cacao', 20, true);
+  (n.pesadas || []).forEach((p, i) => par(`${i + 1}) ${libras(p.bruto)}${Number(p.tara) ? ' - ' + libras(p.tara) : ''}`, libras(Number(p.bruto) - Number(p.tara || 0)) + ' lb', 17));
+  par('Neto', libras(n.libras_netas) + ' lb', 20, true);
+  const te = String(n.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
+  if (te) txt(`Por tacho entero: ${te[1]} × $${Number(te[2].replace(',', '')).toFixed(2)}`, 18);
+  else if (Number(n.precio_lb)) txt(`Precio: $${Number(n.precio_lb).toFixed(4)} por libra`, 18);
+  sep();
+  par('TOTAL', dinero(n.total), 28, true);
+  par('Pagado', dinero(n.pagado ?? n.total), 20);
+  if (Number(n.total) - Number(n.pagado ?? n.total) > 0.004) par('Le debemos', dinero(Number(n.total) - Number(n.pagado)), 20, true);
+  txt('Atendió: ' + (perfil?.nombre || perfil?.email || ''), 16);
+  sep();
+  centro('¡Gracias por su cacao!', 20, true);
+  centro('Recibo interno de control.', 16); centro('No es un comprobante tributario.', 16);
+  filas.push({ gap: 30 });
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  const fuente = (tam, neg) => `${neg ? 'bold ' : ''}${tam}px Arial, Helvetica, sans-serif`;
+  const partir = (t, tam, neg) => { ctx.font = fuente(tam, neg); const out = []; let l = '';
+    String(t).split(' ').forEach(w => { const pr = l ? l + ' ' + w : w; if (ctx.measureText(pr).width > W - 2 * M && l) { out.push(l); l = w; } else l = pr; }); if (l) out.push(l); return out; };
+  let alto = M; const plan = [];
+  filas.forEach(fl => {
+    if (fl.sep) { plan.push({ sep: true, y: alto + 6 }); alto += 14; return; }
+    if (fl.gap) { alto += fl.gap; return; }
+    if (fl.logo) { const k = Math.min(300 / fl.logo.width, 150 / fl.logo.height, 1.6); const lw = Math.round(fl.logo.width * k), lh = Math.round(fl.logo.height * k); plan.push({ logo: fl.logo, x: Math.round((W - lw) / 2), y: alto, lw, lh }); alto += lh + 8; return; }
+    if (fl.a !== undefined) { plan.push({ ...fl, y: alto + fl.tam }); alto += fl.tam + 8; return; }
+    partir(fl.t, fl.tam, fl.neg).forEach(linea => { plan.push({ ...fl, t: linea, y: alto + fl.tam }); alto += fl.tam + 6; });
+  });
+  cv.width = W; cv.height = Math.ceil(alto);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  plan.forEach(fl => {
+    if (fl.logo) { ctx.imageSmoothingEnabled = false; ctx.drawImage(fl.logo, fl.x, fl.y, fl.lw, fl.lh); return; }
+    if (fl.sep) { ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, fl.y); ctx.lineTo(W - M, fl.y); ctx.stroke(); ctx.setLineDash([]); return; }
+    ctx.font = fuente(fl.tam, fl.neg);
+    if (fl.a !== undefined) { ctx.textAlign = 'left'; ctx.fillText(fl.a, M, fl.y); ctx.textAlign = 'right'; ctx.fillText(fl.b, W - M, fl.y); return; }
+    ctx.textAlign = fl.al === 'c' ? 'center' : 'left'; ctx.fillText(fl.t, fl.al === 'c' ? W / 2 : M, fl.y);
+  });
+  return cv;
+}
+window.reciboImagen = async function (uuid) {
+  const n = datosNotaRecibo(uuid);
+  if (!n) { mensaje('No encontré esa nota.', true); return; }
+  const cv = dibujarReciboNota(n, await cargarLogoNotas());
+  const nombre = 'recibo-' + (n.numero ? 'nota-' + n.numero : uuid.slice(0, 8)) + '.png';
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  const archivo = new File([blob], nombre, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+    try { await navigator.share({ files: [archivo], title: 'Recibo de compra' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  mensaje('Imagen guardada en Descargas. Ábrela en la app de tu impresora.');
+};
+
 function textoWhatsApp(n) {
   const c = calcular({ pesadas: n.pesadas, precio: n.precio, unidad: n.unidad, cobro: n.cobro, tipo: n.tipo });
   const lineas = n.pesadas.map((p, i) => `${i + 1}) ${libras(p.bruto)}${p.tara ? ' - ' + libras(p.tara) : ''} = ${libras(p.bruto - p.tara)} lb`);
@@ -1053,6 +1162,7 @@ function textoWhatsApp(n) {
     '', '_Comprobante interno de control. No es un documento tributario._'
   ].join('\n');
 }
+$('btn-recibo-img').addEventListener('click', () => { if (ultimaGuardada) reciboImagen(ultimaGuardada.client_uuid); });
 $('btn-whatsapp').addEventListener('click', () => {
   if (!ultimaGuardada) return;
   const pp = buscarProductor(ultimaGuardada.proveedor_nombre);
