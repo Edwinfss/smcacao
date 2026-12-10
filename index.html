@@ -404,6 +404,27 @@ document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{try{cargarTodo
             body.imprimiendo-recibo #recibo-print .rc-cab b{ font-size:13px; }
             body.imprimiendo-recibo #recibo-print .rc-tot{ font-size:13px; }
         }
+
+        /* ===== Tickets del día ===== */
+        .tk-res{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+        @media (min-width:900px){ .tk-res{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+        .tk-res > div{ background:#fff; border:1px solid var(--sm-borde); border-radius:14px; padding:12px 14px; box-shadow:var(--sm-sombra); }
+        .tk-res p{ margin:0; font-size:12px; color:var(--sm-gris); }
+        .tk-res b{ display:block; font-size:22px; color:var(--sm-cafe); }
+        .tk-res small{ font-size:11.5px; color:var(--sm-gris); }
+        .tk-lista{ display:flex; flex-direction:column; gap:8px; }
+        .tk-item{ display:flex; gap:12px; align-items:center; background:#FBF8F3; border:1px solid var(--sm-borde); border-radius:12px; padding:10px 12px; cursor:pointer; }
+        .tk-item:hover{ border-color:#D4AF37; }
+        .tk-n{ display:flex; flex-direction:column; min-width:86px; }
+        .tk-n b{ font-family:ui-monospace,Menlo,monospace; color:var(--sm-cafe); font-size:14px; }
+        .tk-n small{ color:var(--sm-gris); font-size:12px; }
+        .tk-info{ flex:1; min-width:0; display:flex; flex-direction:column; }
+        .tk-info b{ color:var(--sm-cafe); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .tk-info small{ color:var(--sm-gris); font-size:12px; }
+        .tk-tot{ display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+        .tk-tot b{ color:var(--sm-cafe); font-size:16px; white-space:nowrap; }
+        .tk-est{ font-size:11px; font-weight:800; border-radius:999px; padding:2px 8px; white-space:nowrap; }
+        .tk-est.ok{ background:#EAF4EA; color:#1B5E20; } .tk-est.pend{ background:#FDECEA; color:#B42318; } .tk-est.apr{ background:#FFF4DB; color:#B54708; }
         /* ===== Inicio ===== */
         .dash-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
         .dash-saludo{ color:var(--sm-gris); font-size:14px; margin:0; }
@@ -486,6 +507,7 @@ const PERMISOS_MODULOS = {
   // compras, ventas, caja, clientes/proveedores y cuentas.
   compras: ['administrador','comprador','cajero'],
   productores: ['administrador','comprador','cajero'],
+  tickets: ['administrador','cajero'],
   secado: ['administrador','bodega'],
   ventas: ['administrador','vendedor','cajero'],
   inventario: ['administrador','bodega','cajero'],
@@ -507,7 +529,7 @@ function tienePermiso(modulo){
 
 function aplicarPermisosUI(){
   const rol = (typeof rolUsuario === 'string' && rolUsuario) ? rolUsuario : '';
-  const todosLosModulos = ['dashboard','compras','secado','ventas','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','cotizador','trabajadores','notas_campo','reportes','productores'];
+  const todosLosModulos = ['dashboard','compras','secado','ventas','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','cotizador','trabajadores','notas_campo','reportes','productores','tickets'];
 
   todosLosModulos.forEach(modulo => {
     const permitido = rol ? tienePermiso(modulo) : false;
@@ -1043,7 +1065,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v66</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v67</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -1052,6 +1074,7 @@ async function manejarSubmitLoginGate(event){
 
         <div class="sb-label">Operación</div>
         <button class="sb-item" data-sec="compras" onclick="showSection('compras')" title="Compras"><svg><use href="#i-cart"/></svg><span>Compras</span></button>
+        <button class="sb-item" data-sec="tickets" onclick="showSection('tickets')" title="Tickets del día"><svg><use href="#i-receipt"/></svg><span>Tickets del día</span></button>
         <button class="sb-item" data-sec="productores" onclick="showSection('productores')" title="Productores"><svg><use href="#i-worker"/></svg><span>Productores</span></button>
         <button class="sb-item" data-sec="notas_campo" onclick="showSection('notas_campo')" title="Notas de campo"><svg><use href="#i-notes"/></svg><span>Notas de campo</span><span class="nc-badge" style="display:none"></span></button>
         <button class="sb-item" data-sec="secado" onclick="showSection('secado')" title="Proceso de secado"><svg><use href="#i-sun"/></svg><span>Proceso Secado</span></button>
@@ -1125,6 +1148,7 @@ async function manejarSubmitLoginGate(event){
             <div class="mm-section-label">Módulos</div>
             <button onclick="showSection('dashboard')" class="mm-btn"><span>🏠</span><span>Inicio</span></button>
             <button onclick="showSection('compras')" class="mm-btn"><span>🛒</span><span>Compras</span></button>
+            <button onclick="showSection('tickets')" class="mm-btn"><span>🧾</span><span>Tickets del día</span></button>
             <button onclick="showSection('productores')" class="mm-btn"><span>👨‍🌾</span><span>Productores</span></button>
             <button onclick="showSection('secado')" class="mm-btn"><span>☀️</span><span>Proceso Secado</span></button>
             <button onclick="showSection('ventas')" class="mm-btn"><span>💰</span><span>Ventas</span></button>
@@ -1935,6 +1959,29 @@ async function manejarSubmitLoginGate(event){
         </section>
 
         <!-- ================= CLIENTES Y PROVEEDORES ================= -->
+        <!-- ================= TICKETS DEL DÍA ================= -->
+        <section id="tickets" class="hidden smcacao-section-hidden">
+            <div class="dash-head">
+                <div>
+                    <p class="dash-saludo">Todos los tickets entregados: de tus trabajadores y de la bodega</p>
+                    <h1 class="dash-titulo">Tickets del día</h1>
+                </div>
+                <div class="flex gap-2 flex-wrap items-center">
+                    <button type="button" onclick="moverDiaTickets(-1)" class="dash-btn-sec" title="Día anterior">‹</button>
+                    <input type="date" id="tk_fecha" onchange="cargarTicketsDia()" class="dash-btn-sec">
+                    <button type="button" onclick="moverDiaTickets(1)" class="dash-btn-sec" title="Día siguiente">›</button>
+                </div>
+            </div>
+            <div class="tk-res" id="tk_resumen"></div>
+            <div class="flex gap-2 flex-wrap mb-3">
+                <button type="button" onclick="ticketResumenDia()" class="dash-btn-sec" style="background:#2B1A12;color:#fff;border-color:#2B1A12">🧾 Ticket resumen del día</button>
+                <button type="button" onclick="excelTicketsDia()" class="dash-btn-sec">📄 Descargar Excel del día</button>
+            </div>
+            <div class="dash-card dash-mb">
+                <div id="tk_lista" class="tk-lista"><p class="rc-vacio">Cargando…</p></div>
+            </div>
+        </section>
+
         <!-- ================= PRODUCTORES ================= -->
         <section id="productores" class="hidden smcacao-section-hidden">
             <div class="dash-head">
@@ -3277,7 +3324,7 @@ async function guardarUsuarioAdmin(id){
     if (!mostrarModuloProtegido(sectionId)) return;
 
     try{ refrescarFechasFormularios(); }catch(e){}
-    const sections=['dashboard','compras','secado','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','ventas','cotizador','trabajadores','notas_campo','reportes','productores'];
+    const sections=['dashboard','compras','secado','inventario','gastos','cxc','cxp','cierre_caja','control_pro','terceros','ventas','cotizador','trabajadores','notas_campo','reportes','productores','tickets'];
     sections.forEach(id=>{
         const e=document.getElementById(id);
         if(e){e.classList.remove('smcacao-section-visible');e.classList.add('smcacao-section-hidden');}
@@ -3304,6 +3351,7 @@ async function guardarUsuarioAdmin(id){
     if(sectionId==='gastos'){ try{ cargarGastosDelMes(); }catch(e){} try{ alternarTrabajadorGasto(); }catch(e){} }
     if(sectionId==='cierre_caja') generarCierreCaja();
     if(sectionId==='reportes'){ try{ cargarReportes(); }catch(e){} }
+    if(sectionId==='tickets'){ try{ cargarTicketsDia(); }catch(e){} }
     if(sectionId==='productores'){ try{ cargarProductores(true).then(()=>{ _prodStats.t=0; pintarProductores(); }); }catch(e){} }
     if(sectionId==='compras'){ try{ cargarProductores(); }catch(e){} }
     if(sectionId==='secado'){
@@ -4015,9 +4063,20 @@ async function guardarUsuarioAdmin(id){
             mostrarToast(ok ? '✅ Datos del recibo guardados.' : 'Guardado en este equipo; se sube a la nube al sincronizar.');
         }
 
-        // --- Recibo de compra ---
-        let _reciboActual = null;
+        // --- Ticket de compra (control interno, al estilo de los acopios) ---
+        let _reciboActual = null;   // { t: modelo del ticket, prov }
         const NOMBRE_PROD = { 'CACAO-BABA': 'Cacao en baba', 'CACAO-SEMISECO': 'Cacao semiseco', 'CACAO-SECO': 'Cacao seco' };
+        const TICKETS_IMPRESOS = 'smcacao_tickets_impresos_v1';
+        const yaImpreso = id => { try { return (JSON.parse(localStorage.getItem(TICKETS_IMPRESOS) || '[]')).includes(id); } catch (e) { return false; } };
+        function marcarImpreso(id) { try { const s = JSON.parse(localStorage.getItem(TICKETS_IMPRESOS) || '[]'); if (!s.includes(id)) { s.push(id); localStorage.setItem(TICKETS_IMPRESOS, JSON.stringify(s.slice(-5000))); } } catch (e) {} }
+        // Código de verificación: si alguien cambia el peso o el total a mano, el código ya no cuadra con la app.
+        function codigoVerificacion(t) {
+            const s = [t.id, t.fecha.toISOString().slice(0, 16), Number(t.pesoTotal).toFixed(2), Number(t.total).toFixed(2), 'SM-CACAO'].join('|');
+            let h1 = 0x811c9dc5, h2 = 0x01000193;
+            for (let i = 0; i < s.length; i++) { h1 = Math.imul(h1 ^ s.charCodeAt(i), 16777619) >>> 0; h2 = Math.imul(h2 + s.charCodeAt(i), 2246822519) >>> 0; }
+            const hx = (h1 ^ (h2 >>> 3)).toString(16).toUpperCase().padStart(8, '0').slice(-8);
+            return hx.slice(0, 4) + '-' + hx.slice(4);
+        }
         async function asegurarNumeroCompra(compra) {
             if (compra.numero) return compra.numero;
             const { data: mx } = await supabaseClient.from('compras').select('numero').eq('empresa_id', perfilUsuario.empresa_id).not('numero', 'is', null).order('numero', { ascending: false }).limit(1);
@@ -4026,177 +4085,329 @@ async function guardarUsuarioAdmin(id){
             if (!error) compra.numero = num;
             return compra.numero || null;
         }
+        // Arma el ticket a partir de una compra (y de su nota de campo, si viene de una).
+        function modeloTicketCompra(compra, lineas, prov, nota) {
+            const deNota = !!(nota && nota.numero);
+            const pes = (nota?.pesadas || []).map(p => Number(p.bruto));
+            const te = String(nota?.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
+            const id = deNota ? 'N-' + String(nota.numero).padStart(6, '0') : 'C-' + String(compra.numero || 0).padStart(6, '0');
+            const t = {
+                id, serie: deNota ? 'N' : 'C', fecha: new Date(nota?.creada_en_celular || compra.created_at || compra.fecha),
+                producto: (lineas[0]?.prod || 'Cacao'), productor: prov && !esSinDatos(prov.nombre) ? prov.nombre : '',
+                cedula: prov?.identificacion || '', pesadas: pes,
+                pesoTotal: pes.length ? pes.reduce((s, v) => s + v, 0) : lineas.reduce((s, l) => s + l.lb, 0),
+                precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : (!pes.length && lineas[0] ? `Precio: $${lineas[0].plb.toFixed(4)} por libra` : ''),
+                total: Number(compra.total || 0), pagado: Number(compra.pagado ?? compra.total ?? 0), saldo: Number(compra.saldo || 0),
+                copia: deNota ? true : yaImpreso(id)   // el trabajador ya le dio el original al productor
+            };
+            t.codigo = codigoVerificacion(t);
+            return t;
+        }
+        function modeloTicketNota(nota, prov, prodNombre) {
+            const pes = (nota.pesadas || []).map(p => Number(p.bruto));
+            const te = String(nota.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
+            const total = Number(nota.total || 0), pagado = nota.pagado == null ? total : Number(nota.pagado);
+            const t = { id: 'N-' + String(nota.numero || 0).padStart(6, '0'), serie: 'N', fecha: new Date(nota.creada_en_celular || nota.created_at || nota.fecha),
+                producto: prodNombre, productor: prov && !esSinDatos(prov.nombre) ? prov.nombre : (esSinDatos(nota.proveedor_nombre) ? '' : nota.proveedor_nombre || ''),
+                cedula: prov?.identificacion || '', pesadas: pes, pesoTotal: pes.reduce((s, v) => s + v, 0) || Number(nota.libras_netas || 0),
+                precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : '',
+                total, pagado, saldo: Math.max(0, total - pagado), copia: true };
+            t.codigo = codigoVerificacion(t);
+            return t;
+        }
         async function abrirReciboCompra(compraId) {
             const modal = document.getElementById('modal-recibo'), box = document.getElementById('recibo-contenido');
-            box.innerHTML = '<p class="rc-vacio">Preparando recibo…</p>'; modal.classList.remove('hidden');
+            box.innerHTML = '<p class="rc-vacio">Preparando ticket…</p>'; modal.classList.remove('hidden');
             try {
                 const { data: compra, error } = await supabaseClient.from('compras').select('*').eq('id', compraId).single();
                 if (error) throw error;
                 const [det, prov, nota, prods] = await Promise.all([
                     supabaseClient.from('detalle_compras').select('cantidad,precio_unitario,producto_id').eq('compra_id', compraId),
                     compra.proveedor_id ? supabaseClient.from('proveedores').select('nombre,identificacion,telefono,ubicacion').eq('id', compra.proveedor_id).maybeSingle() : Promise.resolve({ data: null }),
-                    supabaseClient.from('notas_compra').select('numero,pesadas,observacion,unidad_precio,precio_ingresado').eq('compra_id', compraId).limit(1).maybeSingle(),
+                    supabaseClient.from('notas_compra').select('numero,pesadas,observacion,creada_en_celular').eq('compra_id', compraId).limit(1).maybeSingle(),
                     supabaseClient.from('productos').select('id,codigo').eq('empresa_id', perfilUsuario.empresa_id)
                 ]);
-                await asegurarNumeroCompra(compra);
+                if (!nota.data) await asegurarNumeroCompra(compra);
                 const pmap = {}; (prods.data || []).forEach(p => pmap[p.id] = NOMBRE_PROD[p.codigo] || p.codigo);
                 const lineas = (det.data || []).map(d => ({ prod: pmap[d.producto_id] || 'Cacao', lb: Number(d.cantidad || 0), plb: Number(d.precio_unitario || 0) }));
-                _reciboActual = { compra, lineas, prov: prov.data, nota: nota.data, cfg: cfgRecibo() };
-                box.innerHTML = htmlRecibo(_reciboActual);
-            } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudo armar el recibo: ' + escP(e.message || e) + '</p>'; }
+                _reciboActual = { t: modeloTicketCompra(compra, lineas, prov.data, nota.data), prov: prov.data };
+                await pintarTicketEnModal();
+            } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudo armar el ticket: ' + escP(e.message || e) + '</p>'; }
         }
-        // Si la compra viene de una nota con pesadas, al productor solo se le muestra el peso de la báscula (con el tacho)
-        // y el total; el peso sin tacho queda guardado en la app.
-        function infoBascula(r) {
-            const pes = r.nota?.pesadas || [];
-            if (!pes.length) return null;
-            const te = String(r.nota.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
-            return { pes: pes.map(p => Number(p.bruto)), total: pes.reduce((s, p) => s + Number(p.bruto), 0), tacho: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : '' };
+        async function abrirTicketNota(notaId) {
+            const modal = document.getElementById('modal-recibo'), box = document.getElementById('recibo-contenido');
+            box.innerHTML = '<p class="rc-vacio">Preparando ticket…</p>'; modal.classList.remove('hidden');
+            try {
+                const { data: n, error } = await supabaseClient.from('notas_compra').select('*').eq('id', notaId).single();
+                if (error) throw error;
+                if (n.compra_id) return abrirReciboCompra(n.compra_id);
+                await cargarProductores();
+                const prov = buscarProductorPorNombre(n.proveedor_nombre) || null;
+                _reciboActual = { t: modeloTicketNota(n, prov, { baba: 'Cacao en baba', semi_seco: 'Cacao semiseco', seco: 'Cacao seco' }[n.tipo] || 'Cacao'), prov };
+                await pintarTicketEnModal();
+            } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudo armar el ticket: ' + escP(e.message || e) + '</p>'; }
         }
-        function htmlRecibo(r) {
-            const c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
-            const nombreProv = r.prov?.nombre || String(c.notas || '').replace(/^Proveedor:\s*/i, '').split('|')[0].trim() || '—';
-            const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
-            const bas = infoBascula(r);
-            return `<div class="rc-cab">${cfg.logo ? `<img src="${cfg.logo}" alt="" style="max-width:80%;max-height:110px;margin:0 auto 4px;display:block">` : ''}${cfg.nombre ? `<b>${escP(cfg.nombre)}</b>` : ''}${cfg.duenio ? `<span>${escP(cfg.duenio)}</span>` : ''}${cfg.ruc ? `<span>RUC ${escP(cfg.ruc)}</span>` : ''}${cfg.direccion ? `<span>${escP(cfg.direccion)}</span>` : ''}${cfg.telefono ? `<span>Tel. ${escP(cfg.telefono)}</span>` : ''}</div>
-                <div class="rc-tit">RECIBO DE COMPRA<br><b>N° ${String(c.numero || '—').padStart(6, '0')}</b></div>
-                <div class="rc-l"><span>Fecha</span><span>${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</span></div>
-                <div class="rc-sep"></div>
-                <div class="rc-l"><span>Productor</span><span>${escP(nombreProv)}</span></div>
-                <div class="rc-l"><span>Cédula</span><span>${escP(r.prov?.identificacion || '—')}</span></div>
-                ${r.prov?.ubicacion ? `<div class="rc-l"><span>Dirección</span><span>${escP(r.prov.ubicacion)}</span></div>` : ''}
-                <div class="rc-sep"></div>
-                ${bas ? `<div class="rc-prod">${escP(r.lineas[0]?.prod || 'Cacao')}</div>
-                ${bas.pes.map((v, i) => `<div class="rc-l"><span>Pesada ${i + 1}</span><span>${lb(v)} lb</span></div>`).join('')}
-                <div class="rc-l" style="font-weight:700"><span>Peso en báscula</span><span>${lb(bas.total)} lb</span></div>
-                ${bas.tacho ? `<div class="rc-l"><span>${bas.tacho}</span><span></span></div>` : ''}`
-                : r.lineas.map(l => `<div class="rc-prod">${escP(l.prod)}</div>
-                <div class="rc-l"><span>${lb(l.lb)} lb × $${l.plb.toFixed(4)}</span><span>${dineroP(l.lb * l.plb)}</span></div>
-                <div class="rc-l rc-chico"><span>= ${lb(l.lb / 100)} qq a $${(l.plb * 100).toFixed(2)}/qq</span><span></span></div>`).join('')}
-                <div class="rc-sep"></div>
-                <div class="rc-l rc-tot"><span>TOTAL</span><span>${dineroP(c.total)}</span></div>
-                <div class="rc-l"><span>Pagado</span><span>${dineroP(c.pagado)}</span></div>
-                ${Number(c.saldo) > 0.004 ? `<div class="rc-l"><span>Le debemos</span><span>${dineroP(c.saldo)}</span></div>` : ''}
-                ${r.nota?.numero ? `<div class="rc-chico" style="margin-top:4px">Nota de campo N° ${r.nota.numero}</div>` : ''}
-                <div class="rc-sep"></div>
-                <div class="rc-pie">¡Gracias por su cacao!<br>Recibo interno de control. No es un comprobante tributario.</div>`;
+        async function pintarTicketEnModal() {
+            const cv = dibujarTicket(_reciboActual.t, cfgRecibo(), await cargarImagenLogo(cfgRecibo().logo));
+            document.getElementById('recibo-contenido').innerHTML = `<img src="${cv.toDataURL('image/png')}" alt="Ticket" style="width:100%;max-width:300px;display:block;margin:0 auto;border:1px solid #eee">`;
         }
         function textoReciboWhatsApp(r) {
-            const c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
-            const nombreProv = r.prov?.nombre || '—';
-            const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+            const t = r.t, cfg = cfgRecibo(), lb = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             return [
-                `*${cfg.nombre || 'SM CACAO'} — Recibo de compra N° ${String(c.numero || '—').padStart(6, '0')}*`,
-                `Fecha: ${f.toLocaleDateString('es-EC')} ${f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}`,
-                `Productor: ${nombreProv}${r.prov?.identificacion ? ' (C.I. ' + r.prov.identificacion + ')' : ''}`, '',
-                ...(infoBascula(r) ? (b => [r.lineas[0]?.prod || 'Cacao', ...b.pes.map((v, i) => `Pesada ${i + 1}: ${lb(v)} lb`), `Peso en báscula: ${lb(b.total)} lb`, ...(b.tacho ? [b.tacho] : [])])(infoBascula(r))
-                    : r.lineas.map(l => `${l.prod}: ${lb(l.lb)} lb × $${l.plb.toFixed(4)} = ${dineroP(l.lb * l.plb)}`)), '',
-                `*TOTAL: ${dineroP(c.total)}*`, `Pagado: ${dineroP(c.pagado)}`,
-                ...(Number(c.saldo) > 0.004 ? [`Le debemos: ${dineroP(c.saldo)}`] : []), '',
-                '¡Gracias por su cacao!', '_Recibo interno de control. No es un comprobante tributario._'
+                `*${cfg.nombre || 'SM CACAO'} — Ticket de compra ${t.id}*`,
+                `Fecha: ${t.fecha.toLocaleDateString('es-EC')} ${t.fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}`,
+                `Producto: ${t.producto}`, ...(t.productor ? [`Productor: ${t.productor}`] : []), '',
+                ...(t.pesadas.length ? t.pesadas.map((v, i) => `Tacho ${i + 1}: ${lb(v)} lb`) : []),
+                `Bultos: ${t.pesadas.length || 1} · Peso total: ${lb(t.pesoTotal)} lb`, ...(t.precioTxt ? [t.precioTxt] : []), '',
+                `*TOTAL: ${dineroP(t.total)}*`, t.saldo > 0.004 ? `PENDIENTE: ${dineroP(t.saldo)}` : '*CANCELADO*',
+                `Cód. verificación: ${t.codigo}`, '', '¡Gracias por su entrega!', '_Ticket de control interno. No es comprobante tributario._'
             ].join('\n');
         }
         function telWhatsApp(t) { let d = String(t || '').replace(/\D/g, ''); if (!d) return ''; if (d.startsWith('0')) d = '593' + d.slice(1); else if (d.length === 9) d = '593' + d; return d; }
         function enviarReciboWhatsApp() {
             if (!_reciboActual) return;
-            const tel = telWhatsApp(_reciboActual.prov?.telefono);
-            window.open(`https://wa.me/${tel}?text=` + encodeURIComponent(textoReciboWhatsApp(_reciboActual)), '_blank');
+            window.open(`https://wa.me/${telWhatsApp(_reciboActual.prov?.telefono)}?text=` + encodeURIComponent(textoReciboWhatsApp(_reciboActual)), '_blank');
         }
         async function compartirRecibo() {
             if (!_reciboActual) return;
             const texto = textoReciboWhatsApp(_reciboActual).replace(/[*_]/g, '');
-            if (navigator.share) { try { await navigator.share({ title: 'Recibo de compra', text: texto }); } catch (e) {} }
-            else { try { await navigator.clipboard.writeText(texto); mostrarToast('Recibo copiado. Pégalo donde quieras.'); } catch (e) { mostrarToast('No se pudo compartir en este equipo.', 'error'); } }
+            if (navigator.share) { try { await navigator.share({ title: 'Ticket de compra', text: texto }); } catch (e) {} }
+            else { try { await navigator.clipboard.writeText(texto); mostrarToast('Ticket copiado.'); } catch (e) { mostrarToast('No se pudo compartir en este equipo.', 'error'); } }
         }
-        function imprimirRecibo() {
+        async function imprimirRecibo() {
             if (!_reciboActual) return;
+            const cv = dibujarTicket(_reciboActual.t, cfgRecibo(), await cargarImagenLogo(cfgRecibo().logo));
             const pr = document.getElementById('recibo-print');
-            pr.innerHTML = `<div class="recibo">${htmlRecibo(_reciboActual)}</div>`;
+            pr.innerHTML = `<img src="${cv.toDataURL('image/png')}" style="width:54mm;display:block">`;
             document.body.classList.add('imprimiendo-recibo');
             const fin = () => { document.body.classList.remove('imprimiendo-recibo'); window.removeEventListener('afterprint', fin); };
             window.addEventListener('afterprint', fin);
-            setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 80);
+            setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 120);
+            despuesDeImprimir();
         }
+        function despuesDeImprimir() { const t = _reciboActual.t; if (!t.copia) { marcarImpreso(t.id); t.copia = true; setTimeout(pintarTicketEnModal, 1500); } }
 
-
-        // Recibo como imagen en blanco y negro, 384 px de ancho (el ancho de las impresoras "gatito" y de 58 mm).
         let _logoImgCache = null;
         function cargarImagenLogo(src) {
             if (!src) return Promise.resolve(null);
             if (_logoImgCache && _logoImgCache.src === src) return Promise.resolve(_logoImgCache);
             return new Promise(res => { const im = new Image(); im.onload = () => { _logoImgCache = im; res(im); }; im.onerror = () => res(null); im.src = src; });
         }
-        function dibujarReciboCanvas(r, logoImg) {
-            const W = 384, M = 8, c = r.compra, cfg = r.cfg, f = new Date(c.created_at || c.fecha);
-            const lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+        // Dibuja el ticket en blanco y negro, 384 px de ancho (impresoras de 58 mm y tipo "gatito").
+        function dibujarTicket(t, cfg, logoImg) {
+            const W = 384, M = 10;
+            const lb = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const filas = [];
-            const centro = (t, tam = 22, neg = false) => filas.push({ t, tam, neg, al: 'c' });
-            const par = (a, b, tam = 20, neg = false) => filas.push({ a, b, tam, neg });
-            const txt = (t, tam = 18, neg = false) => filas.push({ t, tam, neg, al: 'l' });
-            const sep = () => filas.push({ sep: true });
-            if (logoImg) filas.push({ logo: logoImg });
-            if (cfg.nombre) centro(cfg.nombre, 30, true);
-            if (cfg.duenio) centro(cfg.duenio, 18);
-            if (cfg.ruc) centro('RUC ' + cfg.ruc, 18);
+            const centro = (tx, tam = 20, neg = false) => filas.push({ k: 'c', tx, tam, neg });
+            const izq = (tx, tam = 18, neg = false) => filas.push({ k: 'l', tx, tam, neg });
+            const par = (a, b, tam = 19, neg = false) => filas.push({ k: 'p', a, b, tam, neg });
+            const sep = (doble) => filas.push({ k: 'sep', doble });
+            const gap = h => filas.push({ k: 'gap', h });
+            if (logoImg) filas.push({ k: 'logo', img: logoImg });
+            if (cfg.nombre) centro(cfg.nombre, 28, true);
+            if (cfg.ruc) centro('RUC ' + cfg.ruc, 17);
             if (cfg.direccion) centro(cfg.direccion, 18);
             if (cfg.telefono) centro('Tel. ' + cfg.telefono, 18);
-            filas.push({ gap: 8 });
-            centro('RECIBO DE COMPRA', 20);
-            centro('N° ' + String(c.numero || '—').padStart(6, '0'), 28, true);
-            par('Fecha', f.toLocaleDateString('es-EC') + ' ' + f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), 18);
+            gap(4); sep(true);
+            centro('TICKET DE COMPRA', 22, true);
+            centro('N° ' + t.id, 30, true);
+            sep(true);
+            par('Fecha: ' + t.fecha.toLocaleDateString('es-EC'), 'Hora: ' + t.fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), 18);
+            par('Producto:', t.producto.toUpperCase(), 18, true);
+            if (t.productor) par('Productor:', t.productor, 18);
+            gap(6);
+            const filasTabla = t.pesadas.length ? t.pesadas.map((v, i) => [String(i + 1), lb(v) + ' lb']) : [['1', lb(t.pesoTotal) + ' lb']];
+            filas.push({ k: 'tabla', cab: ['TACHO', 'PESO BÁSCULA'], filas: filasTabla });
+            gap(4);
+            par('Bultos: ' + filasTabla.length, 'Peso total: ' + lb(t.pesoTotal) + ' lb', 19, true);
+            if (t.precioTxt) izq(t.precioTxt, 18);
             sep();
-            txt('Productor:', 18); txt(r.prov?.nombre || '—', 22, true);
-            par('Cédula', r.prov?.identificacion || '—', 20);
-            sep();
-            const bas = infoBascula(r);
-            if (bas) { txt(r.lineas[0]?.prod || 'Cacao', 20, true); bas.pes.forEach((v, i) => par('Pesada ' + (i + 1), lb(v) + ' lb', 18)); par('Peso en báscula', lb(bas.total) + ' lb', 20, true); if (bas.tacho) txt(bas.tacho, 18); }
-            else r.lineas.forEach(l => { txt(l.prod, 20, true); par(lb(l.lb) + ' lb x $' + l.plb.toFixed(4), dineroP(l.lb * l.plb), 20); txt('= ' + lb(l.lb / 100) + ' qq a $' + (l.plb * 100).toFixed(2) + '/qq', 17); });
-            sep();
-            par('TOTAL', dineroP(c.total), 28, true);
-            par('Pagado', dineroP(c.pagado), 20);
-            if (Number(c.saldo) > 0.004) par('Le debemos', dineroP(c.saldo), 20, true);
-            if (r.nota?.numero) txt('Nota de campo N° ' + r.nota.numero, 17);
-            sep();
-            centro('¡Gracias por su cacao!', 20, true);
-            centro('Recibo interno de control.', 16); centro('No es un comprobante tributario.', 16);
-            filas.push({ gap: 30 });
+            par('TOTAL', dineroP(t.total), 32, true);
+            gap(4);
+            filas.push({ k: 'sello', tx: t.saldo > 0.004 ? 'PENDIENTE ' + dineroP(t.saldo) : 'CANCELADO' });
+            gap(6);
+            centro('Cód. verificación: ' + t.codigo, 17);
+            gap(4);
+            centro('*** GRACIAS POR SU ENTREGA ***', 18, true);
+            centro(t.copia ? '*** COPIA ***' : '*** ORIGINAL ***', 20, true);
+            centro('Ticket de control interno.', 14); centro('No es comprobante tributario.', 14);
+            gap(26);
             const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
             const fuente = (tam, neg) => `${neg ? 'bold ' : ''}${tam}px Arial, Helvetica, sans-serif`;
-            // texto largo: se parte en varias líneas
-            const partir = (t, tam, neg, ancho) => { ctx.font = fuente(tam, neg); const pal = String(t).split(' '); const out = []; let l = '';
-                pal.forEach(w => { const prueba = l ? l + ' ' + w : w; if (ctx.measureText(prueba).width > ancho && l) { out.push(l); l = w; } else l = prueba; }); if (l) out.push(l); return out; };
-            let alto = M; const plan = [];
-            filas.forEach(fl => {
-                if (fl.sep) { plan.push({ sep: true, y: alto + 6 }); alto += 14; return; }
-                if (fl.gap) { alto += fl.gap; return; }
-                if (fl.logo) { const k = Math.min(300 / fl.logo.width, 150 / fl.logo.height, 1.6); const lw = Math.round(fl.logo.width * k), lh = Math.round(fl.logo.height * k); plan.push({ logo: fl.logo, x: Math.round((W - lw) / 2), y: alto, lw, lh }); alto += lh + 8; return; }
-                if (fl.a !== undefined) { plan.push({ ...fl, y: alto + fl.tam }); alto += fl.tam + 8; return; }
-                partir(fl.t, fl.tam, fl.neg, W - 2 * M).forEach(linea => { plan.push({ ...fl, t: linea, y: alto + fl.tam }); alto += fl.tam + 6; });
+            const partir = (tx, tam, neg, ancho) => { ctx.font = fuente(tam, neg); const out = []; let l = '';
+                String(tx).split(' ').forEach(w => { const pr = l ? l + ' ' + w : w; if (ctx.measureText(pr).width > ancho && l) { out.push(l); l = w; } else l = pr; }); if (l) out.push(l); return out; };
+            let y = M; const plan = [];
+            filas.forEach(f => {
+                if (f.k === 'gap') { y += f.h; return; }
+                if (f.k === 'sep') { plan.push({ ...f, y: y + 7 }); y += 16; return; }
+                if (f.k === 'logo') { const k = Math.min(300 / f.img.width, 150 / f.img.height, 1.6); const w = Math.round(f.img.width * k), h = Math.round(f.img.height * k); plan.push({ ...f, x: Math.round((W - w) / 2), y, w, h }); y += h + 6; return; }
+                if (f.k === 'p') { plan.push({ ...f, y: y + f.tam }); y += f.tam + 9; return; }
+                if (f.k === 'tabla') { const fh = 30; plan.push({ ...f, y, fh }); y += fh * (f.filas.length + 1) + 2; return; }
+                if (f.k === 'sello') { plan.push({ ...f, y }); y += 50; return; }
+                partir(f.tx, f.tam, f.neg, W - 2 * M).forEach(l => { plan.push({ ...f, tx: l, y: y + f.tam }); y += f.tam + 7; });
             });
-            cv.width = W; cv.height = Math.ceil(alto);
+            cv.width = W; cv.height = Math.ceil(y);
             ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
-            plan.forEach(fl => {
-                if (fl.logo) { ctx.imageSmoothingEnabled = false; ctx.drawImage(fl.logo, fl.x, fl.y, fl.lw, fl.lh); return; }
-                if (fl.sep) { ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, fl.y); ctx.lineTo(W - M, fl.y); ctx.stroke(); ctx.setLineDash([]); return; }
-                ctx.font = fuente(fl.tam, fl.neg);
-                if (fl.a !== undefined) { ctx.textAlign = 'left'; ctx.fillText(fl.a, M, fl.y); ctx.textAlign = 'right'; ctx.fillText(fl.b, W - M, fl.y); return; }
-                ctx.textAlign = fl.al === 'c' ? 'center' : 'left'; ctx.fillText(fl.t, fl.al === 'c' ? W / 2 : M, fl.y);
+            plan.forEach(f => {
+                ctx.setLineDash([]);
+                if (f.k === 'logo') { ctx.imageSmoothingEnabled = false; ctx.drawImage(f.img, f.x, f.y, f.w, f.h); return; }
+                if (f.k === 'sep') { ctx.lineWidth = 2; if (f.doble) { ctx.beginPath(); ctx.moveTo(M, f.y - 2); ctx.lineTo(W - M, f.y - 2); ctx.moveTo(M, f.y + 2); ctx.lineTo(W - M, f.y + 2); ctx.stroke(); } else { ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(M, f.y); ctx.lineTo(W - M, f.y); ctx.stroke(); } return; }
+                if (f.k === 'tabla') {
+                    const x0 = M, x1 = W - M, xm = M + 110, fh = f.fh, n = f.filas.length + 1;
+                    ctx.lineWidth = 2; ctx.strokeRect(x0, f.y, x1 - x0, fh * n);
+                    ctx.fillRect(x0, f.y, x1 - x0, fh);
+                    ctx.beginPath(); ctx.moveTo(xm, f.y); ctx.lineTo(xm, f.y + fh * n); for (let i = 2; i < n; i++) { ctx.moveTo(x0, f.y + fh * i); ctx.lineTo(x1, f.y + fh * i); } ctx.stroke();
+                    ctx.font = fuente(16, true); ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+                    ctx.fillText(f.cab[0], (x0 + xm) / 2, f.y + 21); ctx.fillText(f.cab[1], (xm + x1) / 2, f.y + 21); ctx.fillStyle = '#000';
+                    ctx.font = fuente(19, false);
+                    f.filas.forEach((r, i) => { const yy = f.y + fh * (i + 1) + 22; ctx.textAlign = 'center'; ctx.fillText(r[0], (x0 + xm) / 2, yy); ctx.textAlign = 'right'; ctx.fillText(r[1], x1 - 14, yy); });
+                    return;
+                }
+                if (f.k === 'sello') {
+                    ctx.font = fuente(26, true); const w = Math.min(W - 2 * M, ctx.measureText(f.tx).width + 40), x = (W - w) / 2;
+                    ctx.lineWidth = 4; ctx.strokeRect(x, f.y, w, 42); ctx.lineWidth = 1.5; ctx.strokeRect(x + 5, f.y + 5, w - 10, 32);
+                    ctx.textAlign = 'center'; ctx.fillText(f.tx, W / 2, f.y + 30); return;
+                }
+                ctx.font = fuente(f.tam, f.neg);
+                if (f.k === 'p') { ctx.textAlign = 'left'; ctx.fillText(f.a, M, f.y); ctx.textAlign = 'right'; ctx.fillText(f.b, W - M, f.y); return; }
+                ctx.textAlign = f.k === 'c' ? 'center' : 'left'; ctx.fillText(f.tx, f.k === 'c' ? W / 2 : M, f.y);
             });
             return cv;
         }
         async function reciboComoImagen() {
             if (!_reciboActual) return;
-            const cv = dibujarReciboCanvas(_reciboActual, await cargarImagenLogo(_reciboActual.cfg.logo));
-            const nombre = 'recibo-' + String(_reciboActual.compra.numero || 'compra').padStart(6, '0') + '.png';
+            const cv = dibujarTicket(_reciboActual.t, cfgRecibo(), await cargarImagenLogo(cfgRecibo().logo));
+            const nombre = 'ticket-' + _reciboActual.t.id + '.png';
             const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
             const archivo = new File([blob], nombre, { type: 'image/png' });
+            despuesDeImprimir();
             if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
-                try { await navigator.share({ files: [archivo], title: 'Recibo de compra' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+                try { await navigator.share({ files: [archivo], title: 'Ticket de compra' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
             }
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
             setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
             mostrarToast('Imagen guardada en Descargas. Ábrela desde la app de tu impresora.');
         }
+
+        // ===================== TICKETS DEL DÍA =====================
+        let _ticketsDia = { fecha: null, filas: [] };
+        const hoyLocalISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+        function moverDiaTickets(d) {
+            const el = document.getElementById('tk_fecha'); const f = new Date((el.value || hoyLocalISO()) + 'T12:00:00'); f.setDate(f.getDate() + d);
+            el.value = f.toISOString().slice(0, 10); cargarTicketsDia();
+        }
+        async function cargarTicketsDia() {
+            const el = document.getElementById('tk_fecha'); if (!el) return;
+            if (!el.value) el.value = hoyLocalISO();
+            const fecha = el.value, box = document.getElementById('tk_lista');
+            box.innerHTML = '<p class="rc-vacio">Cargando…</p>';
+            try {
+                const emp = perfilUsuario.empresa_id;
+                const [cr, np, prods] = await Promise.all([
+                    supabaseClient.from('compras').select('id,numero,total,pagado,saldo,created_at,proveedor_id,estado').eq('empresa_id', emp).eq('fecha', fecha).eq('estado', 'confirmada').order('created_at'),
+                    supabaseClient.from('notas_compra').select('id,numero,compra_id,pesadas,total,pagado,estado,proveedor_nombre,tipo,libras_netas,comprador_id,creada_en_celular,observacion').eq('empresa_id', emp).eq('fecha', fecha).eq('estado', 'pendiente'),
+                    supabaseClient.from('productos').select('id,codigo').eq('empresa_id', emp)
+                ]);
+                for (const r of [cr, np]) if (r.error) throw r.error;
+                const compras = cr.data || [], ids = compras.map(c => c.id);
+                const [det, notasAp] = ids.length ? await Promise.all([
+                    supabaseClient.from('detalle_compras').select('compra_id,cantidad,producto_id').in('compra_id', ids),
+                    supabaseClient.from('notas_compra').select('id,numero,compra_id,pesadas,comprador_id,creada_en_celular,observacion,tipo').in('compra_id', ids)
+                ]) : [{ data: [] }, { data: [] }];
+                await cargarProductores();
+                const pmap = {}; (prods.data || []).forEach(p => pmap[p.id] = NOMBRE_PROD[p.codigo] || p.codigo);
+                const provMap = {}; SM_PRODUCTORES.forEach(p => provMap[p.id] = p);
+                const notaDe = {}; (notasAp.data || []).forEach(n => notaDe[n.compra_id] = n);
+                const detDe = {}; (det.data || []).forEach(d => (detDe[d.compra_id] = detDe[d.compra_id] || []).push(d));
+                let nombres = {};
+                try { const pf = await supabaseClient.from('perfiles').select('id,nombre,email'); (pf.data || []).forEach(p => nombres[p.id] = (p.nombre && p.nombre !== 'Administrador' ? p.nombre : (p.email || '').split('@')[0])); } catch (e) {}
+                const TIPO = { baba: 'Cacao en baba', semi_seco: 'Cacao semiseco', seco: 'Cacao seco' };
+                const filas = [];
+                for (const c of compras) {
+                    const n = notaDe[c.id], d = detDe[c.id] || [];
+                    if (!n && !c.numero) { try { await asegurarNumeroCompra(c); } catch (e) {} }
+                    const pes = (n?.pesadas || []).map(p => Number(p.bruto));
+                    const prov = provMap[c.proveedor_id];
+                    filas.push({ tipo: 'compra', ref: c.id, id: n ? 'N-' + String(n.numero).padStart(6, '0') : 'C-' + String(c.numero || 0).padStart(6, '0'),
+                        hora: new Date(n?.creada_en_celular || c.created_at), origen: n ? 'Campo · ' + (nombres[n.comprador_id] || 'trabajador') : 'Bodega',
+                        producto: n ? TIPO[n.tipo] : (pmap[d[0]?.producto_id] || 'Cacao'), productor: prov && !esSinDatos(prov.nombre) ? prov.nombre : '',
+                        bascula: pes.reduce((s, v) => s + v, 0), libras: d.reduce((s, x) => s + Number(x.cantidad || 0), 0),
+                        total: Number(c.total || 0), saldo: Number(c.saldo || 0), estado: Number(c.saldo || 0) > 0.004 ? 'Pendiente' : 'Cancelado' });
+                }
+                for (const n of (np.data || [])) {
+                    const pes = (n.pesadas || []).map(p => Number(p.bruto)), pag = n.pagado == null ? Number(n.total) : Number(n.pagado);
+                    filas.push({ tipo: 'nota', ref: n.id, id: 'N-' + String(n.numero || 0).padStart(6, '0'), hora: new Date(n.creada_en_celular || (fecha + 'T12:00:00')),
+                        origen: 'Campo · ' + (nombres[n.comprador_id] || 'trabajador'), producto: TIPO[n.tipo] || 'Cacao', productor: esSinDatos(n.proveedor_nombre) ? '' : n.proveedor_nombre,
+                        bascula: pes.reduce((s, v) => s + v, 0), libras: Number(n.libras_netas || 0), total: Number(n.total || 0), saldo: Math.max(0, Number(n.total) - pag), estado: 'Por aprobar' });
+                }
+                filas.sort((a, b) => a.hora - b.hora);
+                _ticketsDia = { fecha, filas };
+                pintarTicketsDia();
+            } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudieron cargar los tickets: ' + escP(e.message || e) + '</p>'; }
+        }
+        function pintarTicketsDia() {
+            const { filas, fecha } = _ticketsDia, lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+            const tot = filas.reduce((s, f) => s + f.total, 0), pend = filas.reduce((s, f) => s + f.saldo, 0), libras = filas.reduce((s, f) => s + f.libras, 0);
+            const porAprobar = filas.filter(f => f.estado === 'Por aprobar').length;
+            document.getElementById('tk_resumen').innerHTML = `
+                <div><p>Tickets</p><b>${filas.length}</b><small>${porAprobar ? porAprobar + ' por aprobar' : 'todos aprobados'}</small></div>
+                <div><p>Libras reales (sin tacho)</p><b>${lb(libras)}</b><small>${lb(libras / 100)} qq</small></div>
+                <div><p>Total comprado</p><b>${dineroP(tot)}</b><small>pagado ${dineroP(tot - pend)}</small></div>
+                <div><p>Quedó debiendo</p><b style="color:${pend > 0.004 ? '#B42318' : '#1B5E20'}">${dineroP(pend)}</b><small>${pend > 0.004 ? 'a productores' : 'nada pendiente'}</small></div>`;
+            const box = document.getElementById('tk_lista');
+            if (!filas.length) { box.innerHTML = `<p class="rc-vacio">No hubo tickets el ${new Date(fecha + 'T12:00:00').toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' })}.</p>`; return; }
+            box.innerHTML = filas.map(f => `
+                <div class="tk-item" onclick="${f.tipo === 'compra' ? `abrirReciboCompra('${f.ref}')` : `abrirTicketNota('${f.ref}')`}">
+                    <div class="tk-n"><b>${f.id}</b><small>${f.hora.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</small></div>
+                    <div class="tk-info"><b>${escP(f.producto)}${f.productor ? ' · ' + escP(f.productor) : ''}</b>
+                        <small>${escP(f.origen)} · ${f.bascula ? lb(f.bascula) + ' lb báscula · ' : ''}${lb(f.libras)} lb reales</small></div>
+                    <div class="tk-tot"><b>${dineroP(f.total)}</b><span class="tk-est ${f.estado === 'Cancelado' ? 'ok' : f.estado === 'Pendiente' ? 'pend' : 'apr'}">${f.estado}${f.estado === 'Pendiente' ? ' ' + dineroP(f.saldo) : ''}</span></div>
+                </div>`).join('');
+        }
+        function excelTicketsDia() {
+            const { filas, fecha } = _ticketsDia;
+            if (!filas.length) { mostrarToast('No hay tickets ese día.', 'error'); return; }
+            const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+            const cab = ['Ticket', 'Hora', 'Origen', 'Producto', 'Productor', 'Peso báscula (lb)', 'Libras reales', 'Total ($)', 'Debe ($)', 'Estado'];
+            const lineas = [cab.map(q).join(';'), ...filas.map(f => [f.id, f.hora.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), f.origen, f.producto, f.productor, f.bascula ? f.bascula.toFixed(2) : '', f.libras.toFixed(2), f.total.toFixed(2), f.saldo.toFixed(2), f.estado].map(q).join(';')),
+                ['TOTAL', '', '', '', '', filas.reduce((s, f) => s + f.bascula, 0).toFixed(2), filas.reduce((s, f) => s + f.libras, 0).toFixed(2), filas.reduce((s, f) => s + f.total, 0).toFixed(2), filas.reduce((s, f) => s + f.saldo, 0).toFixed(2), ''].map(q).join(';')];
+            const blob = new Blob(['﻿sep=;\n' + lineas.join('\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tickets-${fecha}.csv`; document.body.appendChild(a); a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+        }
+        async function ticketResumenDia() {
+            const { filas, fecha } = _ticketsDia;
+            if (!filas.length) { mostrarToast('No hay tickets ese día.', 'error'); return; }
+            const cfg = cfgRecibo(), logo = await cargarImagenLogo(cfg.logo), W = 384, M = 10;
+            const lb = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const porProd = {}; filas.forEach(f => { const p = porProd[f.producto] = porProd[f.producto] || { n: 0, lb: 0, tot: 0 }; p.n++; p.lb += f.libras; p.tot += f.total; });
+            const tot = filas.reduce((s, f) => s + f.total, 0), pend = filas.reduce((s, f) => s + f.saldo, 0);
+            const cv = document.createElement('canvas'); cv.width = W; cv.height = 4000; const ctx = cv.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+            const F = (t, n) => `${n ? 'bold ' : ''}${t}px Arial, Helvetica, sans-serif`;
+            let y = M;
+            const c = (t, s, n) => { ctx.font = F(s, n); ctx.textAlign = 'center'; ctx.fillText(t, W / 2, y + s); y += s + 7; };
+            const p = (a, b, s, n) => { ctx.font = F(s, n); ctx.textAlign = 'left'; ctx.fillText(a, M, y + s); ctx.textAlign = 'right'; ctx.fillText(b, W - M, y + s); y += s + 8; };
+            const sep = () => { ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, y + 6); ctx.lineTo(W - M, y + 6); ctx.stroke(); ctx.setLineDash([]); y += 14; };
+            if (logo) { const k = Math.min(260 / logo.width, 120 / logo.height, 1.6), w = logo.width * k, h = logo.height * k; ctx.imageSmoothingEnabled = false; ctx.drawImage(logo, (W - w) / 2, y, w, h); y += h + 6; }
+            if (cfg.direccion) c(cfg.direccion, 18);
+            sep(); c('RESUMEN DEL DÍA', 24, true); c(new Date(fecha + 'T12:00:00').toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), 18); sep();
+            p('Tickets entregados', String(filas.length), 20, true);
+            Object.entries(porProd).forEach(([k, v]) => { p(k, v.n + ' ticket' + (v.n === 1 ? '' : 's'), 18, true); p('  Libras reales', lb(v.lb) + ' lb', 18); p('  Comprado', dineroP(v.tot), 18); });
+            sep();
+            ctx.font = F(15, true); ctx.textAlign = 'left'; ctx.fillText('TICKET', M, y + 15); ctx.fillText('HORA', M + 120, y + 15); ctx.textAlign = 'right'; ctx.fillText('LB', W - M - 100, y + 15); ctx.fillText('TOTAL', W - M, y + 15); y += 24;
+            filas.forEach(f => { ctx.font = F(16); ctx.textAlign = 'left'; ctx.fillText(f.id, M, y + 16); ctx.fillText(f.hora.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), M + 120, y + 16); ctx.textAlign = 'right'; ctx.fillText(lb(f.libras), W - M - 100, y + 16); ctx.fillText(dineroP(f.total), W - M, y + 16); y += 23; });
+            sep();
+            p('TOTAL', dineroP(tot), 28, true); p('Pagado', dineroP(tot - pend), 19); if (pend > 0.004) p('Quedó debiendo', dineroP(pend), 19, true);
+            y += 8; c('Impreso: ' + new Date().toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' }), 14); y += 24;
+            const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y); out.getContext('2d').drawImage(cv, 0, 0);
+            const blob = await new Promise(r => out.toBlob(r, 'image/png')), nombre = `resumen-${fecha}.png`, archivo = new File([blob], nombre, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [archivo] })) { try { await navigator.share({ files: [archivo], title: 'Resumen del día' }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+            mostrarToast('Resumen guardado en Descargas.');
+        }
+
         function pintarDisponibleVenta() {
             const t = document.getElementById('tipo_cacao_venta')?.value; const el = document.getElementById('venta_disponible'); if (!t || !el) return;
             const lb = Number((bd_inventario[t] || {}).libras || 0);
@@ -6772,7 +6983,7 @@ async function guardarUsuarioAdmin(id){
                 <div class="grid grid-cols-2 gap-2 p-4 border-t">
                     <button type="button" onclick="enviarReciboWhatsApp()" class="font-bold py-3 rounded-lg text-white" style="background:#1B8A3A">WhatsApp</button>
                     <button type="button" onclick="imprimirRecibo()" class="font-bold py-3 rounded-lg text-white" style="background:#2B1A12">🖨️ Imprimir</button>
-                    <button type="button" onclick="reciboComoImagen()" class="border font-bold py-3 rounded-lg col-span-2" style="border-color:#D4AF37;background:#FBF6EC">🖼️ Guardar como imagen (impresora gatito)</button>
+                    <button type="button" onclick="reciboComoImagen()" class="border font-bold py-3 rounded-lg col-span-2" style="border-color:#D4AF37;background:#FBF6EC">🖼️ Imprimir con impresora gatito (imagen)</button>
                     <button type="button" onclick="compartirRecibo()" class="border font-bold py-3 rounded-lg">Compartir</button>
                     <button type="button" onclick="document.getElementById('modal-recibo').classList.add('hidden')" class="border font-bold py-3 rounded-lg">Cerrar</button>
                 </div>
@@ -6783,7 +6994,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 66;
+  const VERSION_APP = 67;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){

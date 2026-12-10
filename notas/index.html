@@ -204,7 +204,7 @@
     <h1 id="n-titulo">Nueva nota</h1>
     <div id="n-corrige" class="aviso ambar oculto"></div>
 
-    <label for="n-productor">Productor</label>
+    <label for="n-productor">Productor <span class="suave">(opcional)</span></label>
     <input id="n-productor" list="lista-productores" autocomplete="off" placeholder="Nombre de quien vende">
     <datalist id="lista-productores"></datalist>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-top:4px">
@@ -541,7 +541,10 @@ function pintarInicio() {
   if (!filas.length) { cont.innerHTML = '<p class="suave">Todavía no tienes notas. Toca "Nueva nota" para empezar.</p>'; return; }
   const ETQ = { pendiente: ['Por aprobar', 'e-pendiente'], aprobada: ['Aprobada', 'e-aprobada'], anulada: ['Anulada', 'e-anulada'],
                 sinenviar: ['Sin enviar', 'e-sinenviar'], error: ['Rechazada', 'e-error'], corregida: ['Corregida', 'e-anulada'], eliminada: ['Eliminada', 'e-anulada'] };
-  cont.innerHTML = filas.slice(0, 40).map(n => {
+  const hoyISO = hoyLocal();
+  const deHoy = filas.filter(n => n.fecha === hoyISO && !['anulada', 'eliminada', 'corregida', 'error'].includes(n.estado));
+  const resumenHoy = deHoy.length ? `<div class="aviso verde" style="margin-bottom:10px"><b>Hoy: ${deHoy.length} ticket${deHoy.length === 1 ? '' : 's'}</b> · ${libras(deHoy.reduce((s, n) => s + Number(n.libras_netas || 0), 0))} lb · ${dinero(deHoy.reduce((s, n) => s + Number(n.total || 0), 0))}</div>` : '';
+  cont.innerHTML = resumenHoy + filas.slice(0, 40).map(n => {
     const [txt, cls] = ETQ[n.estado] || ['', ''];
     return `<div class="nota">
       <div class="arriba"><b>${n.numero ? 'N° ' + n.numero + ' ' : ''}${esc(n.proveedor_nombre)}</b><span class="monto num">${dinero(n.total)}</span></div>
@@ -974,7 +977,7 @@ function pintarMerma(c) {
 
 function guardarNota() {
   const c = calcular(nota);
-  if (nota.productor.trim().length < 2) { mensaje('Escribe el nombre del productor.', true); $('n-productor').focus(); return; }
+  if (nota.productor.trim().length < 2) { nota.productor = NOMBRE_SIN_DATOS; $('n-productor').value = NOMBRE_SIN_DATOS; }   // el nombre es opcional
   if (!(Number(nota.precio) > 0)) { mensaje('Escribe el precio.', true); $('n-precio').focus(); return; }
   if (!nota.pesadas.length) { mensaje('Agrega al menos un peso.', true); $('n-peso').focus(); return; }
   if (nota.pago === 'parte' && (nota.pagado === '' || !(Number(nota.pagado) >= 0))) { mensaje('Escribe cuánto le pagaste (puede ser 0).', true); $('n-pagado').focus(); return; }
@@ -1072,75 +1075,123 @@ function datosNotaRecibo(uuid) {
   if (enCola) return { ...enCola.payload, ...enCola.vista, numero: null, client_uuid: uuid };
   return leer(K.notas, []).find(n => n.client_uuid === uuid) || null;
 }
-function dibujarReciboNota(n, logo) {
-  const W = 384, M = 8, cfg = configRecibo();
-  const filas = [], pp = buscarProductor(n.proveedor_nombre);
-  const centro = (t, tam = 20, neg = false) => filas.push({ t, tam, neg, al: 'c' });
-  const par = (a, b, tam = 20, neg = false) => filas.push({ a, b, tam, neg });
-  const txt = (t, tam = 18, neg = false) => filas.push({ t, tam, neg, al: 'l' });
-  const sep = () => filas.push({ sep: true });
-  if (logo) filas.push({ logo });
-  if (cfg.nombre) centro(cfg.nombre, 28, true);
-  if (cfg.ruc) centro('RUC ' + cfg.ruc, 17);
-  if (cfg.direccion) centro(cfg.direccion, 18);
-  if (cfg.telefono) centro('Tel. ' + cfg.telefono, 18);
-  filas.push({ gap: 6 });
-  centro('RECIBO DE COMPRA', 20);
-  centro(n.numero ? 'Nota N° ' + n.numero : 'Nota sin número todavía', n.numero ? 28 : 20, true);
-  const f = n.creada_en_celular ? new Date(n.creada_en_celular) : new Date();
-  par('Fecha', fechaBonita(n.fecha) + ' ' + f.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), 17);
-  sep();
-  txt('Productor:', 17); txt(n.proveedor_nombre || '—', 22, true);
-  par('Cédula', pp && pp.identificacion ? pp.identificacion : '—', 19);
-  sep();
-  txt(NOMBRE_TIPO[n.tipo] || 'Cacao', 20, true);
-  // Al productor solo se le muestra lo que marcó la báscula (con el tacho). El peso sin tacho queda en la app.
-  const pes = n.pesadas || [];
-  pes.forEach((p, i) => par(`Pesada ${i + 1}`, libras(p.bruto) + ' lb', 18));
-  if (pes.length) par('Peso en báscula', libras(pes.reduce((s, p) => s + Number(p.bruto), 0)) + ' lb', 20, true);
-  else par('Peso', libras(n.libras_netas) + ' lb', 20, true);
+const dineroT = x => '$ ' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const TICKETS_IMPRESOS = 'smnotas_tickets_impresos_v1';
+const yaImpreso = id => (leer(TICKETS_IMPRESOS, []) || []).includes(id);
+function marcarImpreso(id) { const s = leer(TICKETS_IMPRESOS, []) || []; if (!s.includes(id)) { s.push(id); guardar(TICKETS_IMPRESOS, s.slice(-3000)); } }
+function codigoVerificacion(t) {
+            const s = [t.id, t.fecha.toISOString().slice(0, 16), Number(t.pesoTotal).toFixed(2), Number(t.total).toFixed(2), 'SM-CACAO'].join('|');
+            let h1 = 0x811c9dc5, h2 = 0x01000193;
+            for (let i = 0; i < s.length; i++) { h1 = Math.imul(h1 ^ s.charCodeAt(i), 16777619) >>> 0; h2 = Math.imul(h2 + s.charCodeAt(i), 2246822519) >>> 0; }
+            const hx = (h1 ^ (h2 >>> 3)).toString(16).toUpperCase().padStart(8, '0').slice(-8);
+            return hx.slice(0, 4) + '-' + hx.slice(4);
+        }
+// Ticket de la nota: solo el peso que marcó la báscula (con el tacho); el peso sin tacho queda en la app.
+function modeloTicket(n) {
+  const pes = (n.pesadas || []).map(p => Number(p.bruto));
   const te = String(n.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
-  if (te) txt(`${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}`, 18);
-  sep();
-  par('TOTAL', dinero(n.total), 28, true);
-  par('Pagado', dinero(n.pagado ?? n.total), 20);
-  if (Number(n.total) - Number(n.pagado ?? n.total) > 0.004) par('Le debemos', dinero(Number(n.total) - Number(n.pagado)), 20, true);
-  sep();
-  centro('¡Gracias por su cacao!', 20, true);
-  centro('Recibo interno de control.', 16); centro('No es un comprobante tributario.', 16);
-  filas.push({ gap: 30 });
-  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
-  const fuente = (tam, neg) => `${neg ? 'bold ' : ''}${tam}px Arial, Helvetica, sans-serif`;
-  const partir = (t, tam, neg) => { ctx.font = fuente(tam, neg); const out = []; let l = '';
-    String(t).split(' ').forEach(w => { const pr = l ? l + ' ' + w : w; if (ctx.measureText(pr).width > W - 2 * M && l) { out.push(l); l = w; } else l = pr; }); if (l) out.push(l); return out; };
-  let alto = M; const plan = [];
-  filas.forEach(fl => {
-    if (fl.sep) { plan.push({ sep: true, y: alto + 6 }); alto += 14; return; }
-    if (fl.gap) { alto += fl.gap; return; }
-    if (fl.logo) { const k = Math.min(300 / fl.logo.width, 150 / fl.logo.height, 1.6); const lw = Math.round(fl.logo.width * k), lh = Math.round(fl.logo.height * k); plan.push({ logo: fl.logo, x: Math.round((W - lw) / 2), y: alto, lw, lh }); alto += lh + 8; return; }
-    if (fl.a !== undefined) { plan.push({ ...fl, y: alto + fl.tam }); alto += fl.tam + 8; return; }
-    partir(fl.t, fl.tam, fl.neg).forEach(linea => { plan.push({ ...fl, t: linea, y: alto + fl.tam }); alto += fl.tam + 6; });
-  });
-  cv.width = W; cv.height = Math.ceil(alto);
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
-  plan.forEach(fl => {
-    if (fl.logo) { ctx.imageSmoothingEnabled = false; ctx.drawImage(fl.logo, fl.x, fl.y, fl.lw, fl.lh); return; }
-    if (fl.sep) { ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, fl.y); ctx.lineTo(W - M, fl.y); ctx.stroke(); ctx.setLineDash([]); return; }
-    ctx.font = fuente(fl.tam, fl.neg);
-    if (fl.a !== undefined) { ctx.textAlign = 'left'; ctx.fillText(fl.a, M, fl.y); ctx.textAlign = 'right'; ctx.fillText(fl.b, W - M, fl.y); return; }
-    ctx.textAlign = fl.al === 'c' ? 'center' : 'left'; ctx.fillText(fl.t, fl.al === 'c' ? W / 2 : M, fl.y);
-  });
-  return cv;
+  const total = Number(n.total || 0), pagado = n.pagado == null ? total : Number(n.pagado);
+  const id = n.numero ? 'N-' + String(n.numero).padStart(6, '0') : 'N-' + String(n.client_uuid || '').slice(0, 6).toUpperCase();
+  const t = { id, fecha: new Date(n.creada_en_celular || n.created_at || (n.fecha + 'T12:00:00')),
+    producto: { baba: 'Cacao en baba', semi_seco: 'Cacao semiseco', seco: 'Cacao seco' }[n.tipo] || 'Cacao',
+    productor: esSinDatos(n.proveedor_nombre) ? '' : (n.proveedor_nombre || ''),
+    pesadas: pes, pesoTotal: pes.reduce((s, v) => s + v, 0) || Number(n.libras_netas || 0),
+    precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : '',
+    total, pagado, saldo: Math.max(0, total - pagado), copia: yaImpreso(n.client_uuid) };
+  t.codigo = codigoVerificacion(t);
+  return t;
 }
+function dibujarTicket(t, cfg, logoImg) {
+            const W = 384, M = 10;
+            const lb = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const filas = [];
+            const centro = (tx, tam = 20, neg = false) => filas.push({ k: 'c', tx, tam, neg });
+            const izq = (tx, tam = 18, neg = false) => filas.push({ k: 'l', tx, tam, neg });
+            const par = (a, b, tam = 19, neg = false) => filas.push({ k: 'p', a, b, tam, neg });
+            const sep = (doble) => filas.push({ k: 'sep', doble });
+            const gap = h => filas.push({ k: 'gap', h });
+            if (logoImg) filas.push({ k: 'logo', img: logoImg });
+            if (cfg.nombre) centro(cfg.nombre, 28, true);
+            if (cfg.ruc) centro('RUC ' + cfg.ruc, 17);
+            if (cfg.direccion) centro(cfg.direccion, 18);
+            if (cfg.telefono) centro('Tel. ' + cfg.telefono, 18);
+            gap(4); sep(true);
+            centro('TICKET DE COMPRA', 22, true);
+            centro('N° ' + t.id, 30, true);
+            sep(true);
+            par('Fecha: ' + t.fecha.toLocaleDateString('es-EC'), 'Hora: ' + t.fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }), 18);
+            par('Producto:', t.producto.toUpperCase(), 18, true);
+            if (t.productor) par('Productor:', t.productor, 18);
+            gap(6);
+            const filasTabla = t.pesadas.length ? t.pesadas.map((v, i) => [String(i + 1), lb(v) + ' lb']) : [['1', lb(t.pesoTotal) + ' lb']];
+            filas.push({ k: 'tabla', cab: ['TACHO', 'PESO BÁSCULA'], filas: filasTabla });
+            gap(4);
+            par('Bultos: ' + filasTabla.length, 'Peso total: ' + lb(t.pesoTotal) + ' lb', 19, true);
+            if (t.precioTxt) izq(t.precioTxt, 18);
+            sep();
+            par('TOTAL', dineroT(t.total), 32, true);
+            gap(4);
+            filas.push({ k: 'sello', tx: t.saldo > 0.004 ? 'PENDIENTE ' + dineroT(t.saldo) : 'CANCELADO' });
+            gap(6);
+            centro('Cód. verificación: ' + t.codigo, 17);
+            gap(4);
+            centro('*** GRACIAS POR SU ENTREGA ***', 18, true);
+            centro(t.copia ? '*** COPIA ***' : '*** ORIGINAL ***', 20, true);
+            centro('Ticket de control interno.', 14); centro('No es comprobante tributario.', 14);
+            gap(26);
+            const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+            const fuente = (tam, neg) => `${neg ? 'bold ' : ''}${tam}px Arial, Helvetica, sans-serif`;
+            const partir = (tx, tam, neg, ancho) => { ctx.font = fuente(tam, neg); const out = []; let l = '';
+                String(tx).split(' ').forEach(w => { const pr = l ? l + ' ' + w : w; if (ctx.measureText(pr).width > ancho && l) { out.push(l); l = w; } else l = pr; }); if (l) out.push(l); return out; };
+            let y = M; const plan = [];
+            filas.forEach(f => {
+                if (f.k === 'gap') { y += f.h; return; }
+                if (f.k === 'sep') { plan.push({ ...f, y: y + 7 }); y += 16; return; }
+                if (f.k === 'logo') { const k = Math.min(300 / f.img.width, 150 / f.img.height, 1.6); const w = Math.round(f.img.width * k), h = Math.round(f.img.height * k); plan.push({ ...f, x: Math.round((W - w) / 2), y, w, h }); y += h + 6; return; }
+                if (f.k === 'p') { plan.push({ ...f, y: y + f.tam }); y += f.tam + 9; return; }
+                if (f.k === 'tabla') { const fh = 30; plan.push({ ...f, y, fh }); y += fh * (f.filas.length + 1) + 2; return; }
+                if (f.k === 'sello') { plan.push({ ...f, y }); y += 50; return; }
+                partir(f.tx, f.tam, f.neg, W - 2 * M).forEach(l => { plan.push({ ...f, tx: l, y: y + f.tam }); y += f.tam + 7; });
+            });
+            cv.width = W; cv.height = Math.ceil(y);
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+            plan.forEach(f => {
+                ctx.setLineDash([]);
+                if (f.k === 'logo') { ctx.imageSmoothingEnabled = false; ctx.drawImage(f.img, f.x, f.y, f.w, f.h); return; }
+                if (f.k === 'sep') { ctx.lineWidth = 2; if (f.doble) { ctx.beginPath(); ctx.moveTo(M, f.y - 2); ctx.lineTo(W - M, f.y - 2); ctx.moveTo(M, f.y + 2); ctx.lineTo(W - M, f.y + 2); ctx.stroke(); } else { ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(M, f.y); ctx.lineTo(W - M, f.y); ctx.stroke(); } return; }
+                if (f.k === 'tabla') {
+                    const x0 = M, x1 = W - M, xm = M + 110, fh = f.fh, n = f.filas.length + 1;
+                    ctx.lineWidth = 2; ctx.strokeRect(x0, f.y, x1 - x0, fh * n);
+                    ctx.fillRect(x0, f.y, x1 - x0, fh);
+                    ctx.beginPath(); ctx.moveTo(xm, f.y); ctx.lineTo(xm, f.y + fh * n); for (let i = 2; i < n; i++) { ctx.moveTo(x0, f.y + fh * i); ctx.lineTo(x1, f.y + fh * i); } ctx.stroke();
+                    ctx.font = fuente(16, true); ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+                    ctx.fillText(f.cab[0], (x0 + xm) / 2, f.y + 21); ctx.fillText(f.cab[1], (xm + x1) / 2, f.y + 21); ctx.fillStyle = '#000';
+                    ctx.font = fuente(19, false);
+                    f.filas.forEach((r, i) => { const yy = f.y + fh * (i + 1) + 22; ctx.textAlign = 'center'; ctx.fillText(r[0], (x0 + xm) / 2, yy); ctx.textAlign = 'right'; ctx.fillText(r[1], x1 - 14, yy); });
+                    return;
+                }
+                if (f.k === 'sello') {
+                    ctx.font = fuente(26, true); const w = Math.min(W - 2 * M, ctx.measureText(f.tx).width + 40), x = (W - w) / 2;
+                    ctx.lineWidth = 4; ctx.strokeRect(x, f.y, w, 42); ctx.lineWidth = 1.5; ctx.strokeRect(x + 5, f.y + 5, w - 10, 32);
+                    ctx.textAlign = 'center'; ctx.fillText(f.tx, W / 2, f.y + 30); return;
+                }
+                ctx.font = fuente(f.tam, f.neg);
+                if (f.k === 'p') { ctx.textAlign = 'left'; ctx.fillText(f.a, M, f.y); ctx.textAlign = 'right'; ctx.fillText(f.b, W - M, f.y); return; }
+                ctx.textAlign = f.k === 'c' ? 'center' : 'left'; ctx.fillText(f.tx, f.k === 'c' ? W / 2 : M, f.y);
+            });
+            return cv;
+        }
 window.reciboImagen = async function (uuid) {
   const n = datosNotaRecibo(uuid);
   if (!n) { mensaje('No encontré esa nota.', true); return; }
-  const cv = dibujarReciboNota(n, await cargarLogoNotas());
-  const nombre = 'recibo-' + (n.numero ? 'nota-' + n.numero : uuid.slice(0, 8)) + '.png';
+  const t = modeloTicket(n);
+  const cv = dibujarTicket(t, configRecibo(), await cargarLogoNotas());
+  marcarImpreso(uuid);
+  const nombre = 'ticket-' + t.id + '.png';
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const archivo = new File([blob], nombre, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
-    try { await navigator.share({ files: [archivo], title: 'Recibo de compra' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [archivo], title: 'Ticket de compra' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
