@@ -56,6 +56,10 @@
   .btn{display:block;width:100%;min-height:56px;font-weight:700;font-size:1.05rem;padding:12px 16px}
   .btn-hoja{background:var(--hoja);color:#fff}
   .btn-borde{background:#fff;color:var(--cacao);border:2px solid var(--cacao)}
+  .redondeo{margin-top:10px;padding:10px;border:1px dashed #CDBFAE;border-radius:12px;background:#FFFDF8}
+  .redondeo-btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .redondeo-btns button{border:1.5px solid #CDBFAE;background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;min-height:40px}
+  .redondeo-btns button.activo{background:var(--hoja,#1B5E20);border-color:var(--hoja,#1B5E20);color:#fff}
   .btn-texto{background:none;color:var(--hoja);font-weight:700;padding:10px;min-height:44px}
   .btn:disabled{opacity:.45;cursor:not-allowed}
   .fila{display:flex;gap:10px}
@@ -268,6 +272,11 @@
         <button type="button" data-v="tacho" aria-pressed="false">Por tacho entero</button>
       </div>
       <p class="suave num" id="n-cobro-info" style="margin-top:6px"></p>
+      <div id="n-redondeo" class="redondeo oculto">
+        <span class="suave">Redondear el total:</span>
+        <div class="redondeo-btns" id="n-redondeo-btns"></div>
+        <input id="n-total-otro" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="Otro total (ej. 16.50)">
+      </div>
     </div>
 
     <label>¿Cuánto le pagaste?</label>
@@ -377,6 +386,13 @@ function calcular(n) {
   // El total tiene que dar EXACTO (7 × $30 = $210.00, no $209.98). Para eso se busca un precio por libra con
   // 6 decimales que, multiplicado por las libras y redondeado a centavos como lo hace el servidor, dé ese total.
   let total, precioQq = 0;
+  // precio exacto con 6 decimales por libra para que libras × precio dé justo el total pedido (en centavos)
+  const precioParaTotal = (objetivoC, netoLb) => {
+    const netoC = Math.round(netoLb * 100), cent = p6 => Math.round(netoC * p6 / 1e6);
+    let p6 = Math.round(objetivoC * 1e6 / netoC);
+    for (let k = 0; k < 400 && cent(p6) !== objetivoC; k++) p6 += cent(p6) < objetivoC ? 1 : -1;
+    return { p6, totalC: cent(p6) };
+  };
   if (n.cobro === 'tacho' && n.tipo !== 'seco' && n.pesadas.length && neto > 0 && nominal > 0) {
     tachoEntero = true;
     precioTacho = r2(nominal * 50);
@@ -388,7 +404,15 @@ function calcular(n) {
     plb = p6 / 1e6; precioQq = p6 / 1e4;                                     // se envía "por quintal" (4 decimales = 6 por libra)
     total = centavos(p6) / 100;
   } else total = r2(neto * plb);
-  return { bruto: r2(bruto), tara: r2(tara), neto, precioLb: plb, nominalLb: nominal, total, qq: r2(neto / 100),
+  // Total redondeado a mano (ej. $16.56 → $16.50): se busca el precio por libra que da ese total exacto.
+  const totalCalc = total;
+  const aj = Number(String(n.totalAjustado ?? '').replace(',', '.'));
+  let ajustado = false;
+  if (aj > 0 && neto > 0 && Math.abs(aj - totalCalc) >= 0.005) {
+    const r = precioParaTotal(Math.round(aj * 100), neto);
+    plb = r.p6 / 1e6; precioQq = r.p6 / 1e4; total = r.totalC / 100; ajustado = true;
+  }
+  return { bruto: r2(bruto), tara: r2(tara), neto, precioLb: plb, nominalLb: nominal, total, totalCalc, ajustado, qq: r2(neto / 100),
            tachoEntero, precioTacho, precioQq, tachos: n.pesadas.length, totalPorPeso: r2(neto * nominal) };
 }
 
@@ -773,16 +797,18 @@ window.corregirNota = function (uuid) {
   if (!enCola && d.estado !== 'pendiente') { mensaje('Esa nota ya fue revisada por el dueño; no se puede corregir.', true); return; }
   const obs = sinRef(d.observacion);
   const te = (obs.match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/) || []);
+  const rd = obs.match(/Total redondeado: \$[\d,.]+ → \$([\d,.]+) \[precio:([\d.]+)\|(\w+)\]/);
   const pagoTodo = d.pagado === null || d.pagado === undefined || Math.abs(Number(d.pagado) - Number(d.total)) < 0.005;
   nota = {
     tipo: d.tipo, productor: d.proveedor_nombre || '',
-    precio: te[2] ? te[2].replace(',', '') : String(Number(d.precio_ingresado)),
-    unidad: te[2] ? 'tacho' : d.unidad_precio, precioAuto: false,
+    precio: te[2] ? te[2].replace(',', '') : rd ? rd[2] : String(Number(d.precio_ingresado)),
+    unidad: te[2] ? 'tacho' : rd ? rd[3] : d.unidad_precio, precioAuto: false,
+    totalAjustado: rd ? rd[1].replace(/,/g, '') : '',
     cobro: te[2] ? 'tacho' : 'peso',
     tara: d.tipo === 'seco' ? '0' : String(((d.pesadas || [])[0] || {}).tara ?? '1.70'), taraOtro: '',
     pesadas: (d.pesadas || []).map(p => ({ bruto: Number(p.bruto), tara: Number(p.tara || 0) })),
     pago: pagoTodo ? 'todo' : 'parte', pagado: pagoTodo ? '' : String(Number(d.pagado)),
-    obs: obs.replace(/Pagado por tacho entero: \d+ × \$\d+(?:[.,]\d+)?\.?\s*/, '').trim(),
+    obs: obs.replace(/Pagado por tacho entero: \d+ × \$\d+(?:[.,]\d+)?\.?\s*/, '').replace(/Total redondeado: [^\]]*\]\.?\s*/, '').trim(),
     // si la que corriges todavía está en el celular y ya era una corrección, se conserva a cuál corregía
     corrige: { uuid, numero: d.numero || null, enCola: !!enCola, refPrevia: enCola ? refCorrige(enCola.payload.observacion) : null }
   };
@@ -843,6 +869,7 @@ function taraActual() { return nota.tara === 'otro' ? (Number(nota.taraOtro) || 
 ['n-tipo', 'n-unidad', 'n-tara', 'n-pago', 'n-cobro'].forEach(id => $(id).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const v = b.dataset.v;
+  if (['n-tipo', 'n-unidad', 'n-cobro'].includes(id)) nota.totalAjustado = '';   // cambió cómo se calcula: se vuelve a elegir el redondeo
   if (id === 'n-tipo' && v !== nota.tipo) {
     const prefs = leer(K.prefs, {});
     nota.tipo = v;
@@ -868,7 +895,7 @@ function taraActual() { return nota.tara === 'otro' ? (Number(nota.taraOtro) || 
     let v = $(id).value;
     if (['precio', 'taraOtro', 'pagado'].includes(campo)) { v = limpiarNumero(v); if (v !== $(id).value) $(id).value = v; }
     if (campo === 'cedula') { v = v.replace(/\D/g, '').slice(0, 10); if (v !== $(id).value) $(id).value = v; }
-    nota[campo] = v; if (campo === 'precio') nota.precioAuto = false; if (['productor', 'cedula'].includes(campo)) pintarInfoProductor(campo === 'productor'); actualizarNota();
+    nota[campo] = v; if (campo === 'precio') { nota.precioAuto = false; nota.totalAjustado = ''; } if (['productor', 'cedula'].includes(campo)) pintarInfoProductor(campo === 'productor'); actualizarNota();
   }));
 
 // Acepta "45,5" o "45.5" (el teclado del celular en español pone coma)
@@ -884,7 +911,7 @@ function agregarPesada() {
   if (tara >= peso) { mensaje(`El peso (${libras(peso)} lb) tiene que ser mayor que el tacho vacío (${libras(tara)} lb).`, true); return; }
   const limite = nota.tipo === 'seco' ? 160 : 90;
   if (peso > limite && !confirm(`${libras(peso)} lb es mucho para un ${nota.tipo === 'seco' ? 'saco' : 'tacho'}. ¿Está bien escrito?`)) return;
-  nota.pesadas.push({ bruto: r2(peso), tara: r2(tara) });
+  nota.pesadas.push({ bruto: r2(peso), tara: r2(tara) }); nota.totalAjustado = '';   // si cambia el peso, el redondeo se vuelve a elegir
   $('n-peso').value = ''; $('n-peso').focus();
   const neto = $('b-neto'); neto.classList.add('pulso'); setTimeout(() => neto.classList.remove('pulso'), 180);
   actualizarNota();
@@ -893,7 +920,7 @@ $('btn-agregar').addEventListener('click', agregarPesada);
 $('n-peso').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarPesada(); } });
 window.quitarPesada = function (i) {
   if (!confirm(`¿Quitar la pesada ${i + 1}?`)) return;
-  nota.pesadas.splice(i, 1); actualizarNota();
+  nota.pesadas.splice(i, 1); nota.totalAjustado = ''; actualizarNota();
 };
 
 function actualizarNota() {
@@ -905,7 +932,7 @@ function actualizarNota() {
   $('b-bruto').textContent = 'Bruto ' + libras(c.bruto) + ' lb';
   $('b-qq').textContent = libras(c.qq) + ' qq';
   $('n-precio-lb').textContent = Number(nota.precio) > 0
-    ? `Son $${c.precioLb.toFixed(4)} por libra.` + (nota.unidad !== 'tacho' && nota.tipo !== 'seco' ? ` Un tacho de 50 lb: ${dinero(c.precioLb * 50)}.` : '')
+    ? (pl => `Son $${pl.toFixed(4)} por libra.` + (nota.unidad !== 'tacho' && nota.tipo !== 'seco' ? ` Un tacho de 50 lb: ${dinero(pl * 50)}.` : ''))(c.ajustado && !c.tachoEntero ? c.nominalLb : c.precioLb)
     : '';
   $('n-pesadas').innerHTML = nota.pesadas.map((p, i) => ({ p, i })).reverse().map(({ p, i }) =>
     `<li><span class="n num">${i + 1}</span>
@@ -917,6 +944,7 @@ function actualizarNota() {
   if (c.tachoEntero) info.innerHTML = `${c.tachos} tacho${c.tachos > 1 ? 's' : ''} × ${dinero(c.precioTacho)} = <b>${dinero(c.total)}</b>. Por peso serían ${dinero(c.totalPorPeso)} (${c.total >= c.totalPorPeso ? 'pagas ' + dinero(c.total - c.totalPorPeso) + ' más' : 'pagas ' + dinero(c.totalPorPeso - c.total) + ' menos'}).`;
   else if (nota.cobro === 'tacho' && nota.tipo !== 'seco') info.textContent = 'Agrega los pesos: cada pesada cuenta como un tacho.';
   else info.textContent = Number(nota.precio) > 0 ? 'Se paga solo lo que pesa cada tacho.' : '';
+  pintarRedondeo(c);
   if (nota.pago === 'todo') $('n-pagado').placeholder = dinero(c.total);
   const debe = $('n-debe');
   if (nota.pago === 'parte' && nota.pagado !== '' && c.total > 0) {
@@ -930,6 +958,22 @@ function actualizarNota() {
   guardar(K.borrador, nota);   // si se cierra la app a la mitad, no se pierde
 }
 
+function pintarRedondeo(c) {
+  const box = $('n-redondeo');
+  if (!(c.totalCalc > 0) || !nota.pesadas.length) { box.classList.add('oculto'); return; }
+  box.classList.remove('oculto');
+  const base = c.totalCalc, ops = [];
+  const add = (v, etq) => { v = Math.round(v * 100) / 100; if (v > 0 && !ops.some(o => Math.abs(o.v - v) < 0.005)) ops.push({ v, etq }); };
+  add(base, 'Exacto');
+  add(Math.floor(base * 2 + 1e-9) / 2); add(Math.floor(base * 4 + 1e-9) / 4); add(Math.ceil(base * 2 - 1e-9) / 2);
+  const actual = c.ajustado ? c.total : base;
+  $('n-redondeo-btns').innerHTML = ops.sort((a, b) => a.v - b.v).map(o =>
+    `<button type="button" class="${Math.abs(o.v - actual) < 0.005 ? 'activo' : ''}" onclick="elegirTotal(${o.v === base ? 'null' : o.v})">${o.etq ? o.etq + ' ' : ''}${dinero(o.v)}</button>`).join('');
+  const otro = $('n-total-otro');
+  if (document.activeElement !== otro) otro.value = c.ajustado && !ops.some(o => Math.abs(o.v - c.total) < 0.005) ? c.total.toFixed(2) : '';
+}
+window.elegirTotal = function (v) { nota.totalAjustado = v == null ? '' : String(v); $('n-total-otro').value = ''; actualizarNota(); };
+$('n-total-otro').addEventListener('input', e => { let v = e.target.value.replace(',', '.').replace(/[^\d.]/g, ''); if (v !== e.target.value) e.target.value = v; nota.totalAjustado = v; actualizarNota(); });
 function pintarPrecioDia(c) {
   const box = $('n-precio-dia');
   const dia = precioDiaLb(nota.tipo);
@@ -987,7 +1031,7 @@ function guardarNota() {
   if (ced && !validarCedulaEC(ced).ok && !confirm(validarCedulaEC(ced).msg + '\n\n¿Guardar la nota igual?')) { $('n-cedula').focus(); return; }
   const mm = analisisMerma(nota);
   const extra = mm ? `\n\nOjo: ${mm.livianos.length} tacho(s) con menos de ${mm.cf.umbral} lb pagado(s) como tacho entero.` : '';
-  if (!confirm(`¿Guardar la nota?\n\n${nota.productor.trim()}\n${NOMBRE_TIPO[nota.tipo]}: ${libras(c.neto)} lb\n${c.tachoEntero ? 'Por tacho entero: ' + c.tachos + ' × ' + dinero(c.precioTacho) + '\n' : ''}Total: ${dinero(c.total)}\nPagado: ${dinero(pagado)}${pagado < c.total ? '\nLe queda debiendo: ' + dinero(c.total - pagado) : ''}${extra}`)) return;
+  if (!confirm(`¿Guardar la nota?\n\n${nota.productor.trim()}\n${NOMBRE_TIPO[nota.tipo]}: ${libras(c.neto)} lb\n${c.tachoEntero ? 'Por tacho entero: ' + c.tachos + ' × ' + dinero(c.precioTacho) + '\n' : ''}${c.ajustado ? 'Redondeado de ' + dinero(c.totalCalc) + '\n' : ''}Total: ${dinero(c.total)}\nPagado: ${dinero(pagado)}${pagado < c.total ? '\nLe queda debiendo: ' + dinero(c.total - pagado) : ''}${extra}`)) return;
 
   const client_uuid = nuevoId();
   const fecha = hoyLocal();
@@ -997,12 +1041,12 @@ function guardarNota() {
   const payload = {
     empresa_id: null, client_uuid, comprador_id: perfil.id,
     proveedor_nombre: nota.productor.trim(), tipo: nota.tipo,
-    precio_ingresado: c.tachoEntero ? c.precioQq : Number(nota.precio), unidad_precio: c.tachoEntero ? 'qq' : nota.unidad,
+    precio_ingresado: (c.tachoEntero || c.ajustado) ? c.precioQq : Number(nota.precio), unidad_precio: (c.tachoEntero || c.ajustado) ? 'qq' : nota.unidad,
     pesadas: nota.pesadas,
     pagado: nota.pago === 'todo' ? null : pagado,   // "Todo": el servidor pone exactamente su total (evita diferencias de 1 centavo)
     fecha,
     creada_en_celular: new Date().toISOString(),
-    observacion: [corr ? (viejaEnCola ? (corr.refPrevia ? `[corrige:${corr.refPrevia}]` : '') : `[corrige:${corr.uuid}]`) : '', c.tachoEntero ? `Pagado por tacho entero: ${c.tachos} × ${dinero(c.precioTacho)}` : '', nota.obs.trim()].filter(Boolean).join('. ').replace(/\]\. /, '] ') || null
+    observacion: [corr ? (viejaEnCola ? (corr.refPrevia ? `[corrige:${corr.refPrevia}]` : '') : `[corrige:${corr.uuid}]`) : '', c.tachoEntero ? `Pagado por tacho entero: ${c.tachos} × ${dinero(c.precioTacho)}` : '', c.ajustado ? `Total redondeado: ${dinero(c.totalCalc)} → ${dinero(c.total)} [precio:${Number(nota.precio)}|${nota.unidad}]` : '', nota.obs.trim()].filter(Boolean).join('. ').replace(/\]\. /, '] ') || null
   };
   delete payload.empresa_id;   // la pone el servidor
   const prodConocido = buscarProductor(payload.proveedor_nombre);

@@ -1065,7 +1065,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v67</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v68</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -1531,7 +1531,7 @@ async function manejarSubmitLoginGate(event){
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 border-t pt-4 bg-gray-50 p-4 rounded">
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Peso</label>
-                            <input type="number" id="peso" oninput="calcularTotal()" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="100">
+                            <input type="number" id="peso" oninput="calcularTotal(true)" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="100">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Unidad</label>
@@ -1543,13 +1543,18 @@ async function manejarSubmitLoginGate(event){
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Precio x Unidad ($)</label>
-                            <input type="number" step="0.01" id="precio" oninput="calcularTotal()" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="1.50">
+                            <input type="number" step="0.0001" id="precio" oninput="calcularTotal(true)" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="1.50">
                         </div>
                     </div>
 
                     <div class="flex justify-between items-center bg-green-50 p-4 rounded-md border border-green-200">
                         <span class="text-lg font-medium text-green-dark">Total a Pagar:</span>
                         <span class="text-3xl font-bold text-green-dark" id="total_display">$ 0.00</span>
+                    </div>
+                    <div id="compra_redondeo" class="hidden" style="margin-top:-6px;padding:10px 12px;border:1px dashed #D8C7AE;border-radius:12px;background:#FFFDF9">
+                        <p class="text-sm text-gray-600 mb-2">Redondear el total:</p>
+                        <div id="compra_redondeo_btns" class="flex flex-wrap gap-2"></div>
+                        <input type="text" inputmode="decimal" id="compra_total_otro" oninput="totalCompraManual(this)" class="mt-2 w-full border p-2" placeholder="Otro total (ej. 16.50)">
                     </div>
 
                     <button type="button" onclick="confirmarCompra()" class="w-full bg-cacao hover:bg-cacao-dark text-white font-bold py-3 px-4 rounded shadow">
@@ -4420,12 +4425,40 @@ async function guardarUsuarioAdmin(id){
             calcularTotalVenta();
         }
 
-        function calcularTotal() {
+        // Total de la compra; se puede redondear (ej. $16.56 → $16.50) con los botones o escribiéndolo.
+        let _totalCompraAjustado = null;
+        function calcularTotal(reiniciarRedondeo) {
+            if (reiniciarRedondeo) { _totalCompraAjustado = null; const o = document.getElementById('compra_total_otro'); if (o) o.value = ''; }
             const peso = parseFloat(document.getElementById('peso').value) || 0;
             const precio = parseFloat(document.getElementById('precio').value) || 0;
-            const total = peso * precio;
-            document.getElementById('total_display').innerText = `$ ${total.toFixed(2)}`;
+            const base = Math.round(peso * precio * 100) / 100;
+            const total = (_totalCompraAjustado > 0 && base > 0) ? _totalCompraAjustado : base;
+            const el = document.getElementById('total_display');
+            el.innerHTML = total !== base ? `$ ${total.toFixed(2)} <small style="font-size:13px;font-weight:600;color:#7A6A5C;display:block;text-align:right">antes $ ${base.toFixed(2)}</small>` : `$ ${total.toFixed(2)}`;
+            const box = document.getElementById('compra_redondeo');
+            if (box) {
+                if (base > 0) {
+                    box.classList.remove('hidden');
+                    const ops = [];
+                    const add = (v, etq) => { v = Math.round(v * 100) / 100; if (v > 0 && !ops.some(o => Math.abs(o.v - v) < 0.005)) ops.push({ v, etq }); };
+                    add(base, 'Exacto'); add(Math.floor(base * 2 + 1e-9) / 2); add(Math.floor(base * 4 + 1e-9) / 4); add(Math.ceil(base * 2 - 1e-9) / 2);
+                    document.getElementById('compra_redondeo_btns').innerHTML = ops.sort((a, b) => a.v - b.v).map(o => {
+                        const act = Math.abs(o.v - total) < 0.005;
+                        return `<button type="button" onclick="elegirTotalCompra(${o.v === base ? 'null' : o.v})" style="border:1.5px solid ${act ? '#2B1A12' : '#D8C7AE'};background:${act ? '#2B1A12' : '#fff'};color:${act ? '#fff' : '#2B1A12'};border-radius:999px;padding:7px 14px;font-weight:800">${o.etq ? o.etq + ' ' : ''}$ ${o.v.toFixed(2)}</button>`;
+                    }).join('');
+                } else box.classList.add('hidden');
+            }
             return total;
+        }
+        function elegirTotalCompra(v) { _totalCompraAjustado = v; const o = document.getElementById('compra_total_otro'); if (o) o.value = ''; calcularTotal(); }
+        function totalCompraManual(inp) { const v = parseFloat(String(inp.value).replace(',', '.')); _totalCompraAjustado = v > 0 ? Math.round(v * 100) / 100 : null; calcularTotal(); }
+        function totalBaseCompra() { return Math.round((parseFloat(document.getElementById('peso').value) || 0) * (parseFloat(document.getElementById('precio').value) || 0) * 100) / 100; }
+        // Precio por libra (hasta 6 decimales) que, multiplicado por las libras, da exactamente el total en centavos.
+        function precioExactoLb(totalC, libras) {
+            const cent = p6 => Math.round(libras * p6 / 1e4);
+            let p6 = Math.round(totalC * 1e4 / libras);
+            for (let k = 0; k < 500 && cent(p6) !== totalC; k++) p6 += cent(p6) < totalC ? 1 : -1;
+            return p6 / 1e6;
         }
 
         // ============ CALCULADORA DE PRECIO DE BABA (dentro de Compras) ============
@@ -4528,6 +4561,7 @@ async function guardarUsuarioAdmin(id){
                 <p><strong>Productor:</strong> ${esc(proveedor)}${(()=>{try{const pp=buscarProductorPorNombre(proveedor);if(esSinDatos(proveedor)) return ' · <span style="color:#B54708">sin datos (no sirve para liquidación SRI)</span>'; return pp&&pp.identificacion?' · C.I. '+esc(pp.identificacion):' · <span style="color:#B54708">sin cédula</span>';}catch(e){return '';}})()}</p>
                 <p><strong>Cantidad:</strong> ${esc(peso)} ${esc(unidad)}</p>
                 <p><strong>Precio:</strong> $${esc(precio)}/${esc(unidad)}</p>
+                ${Math.abs(total - totalBaseCompra()) >= 0.005 ? `<p class="text-sm text-gray-600 mt-2">Redondeado de $${totalBaseCompra().toFixed(2)}</p>` : ''}
                 <p class="text-xl font-bold text-green-dark mt-2">Total: $${total.toFixed(2)}</p>
             `;
             document.getElementById('modal-confirmacion').classList.remove('hidden');
@@ -4562,7 +4596,8 @@ async function guardarUsuarioAdmin(id){
 
   try{
     const librasCompradas = convertirALibras(peso, unidad);
-    const precioUnitarioLb = Number((totalPagado / librasCompradas).toFixed(4));
+    const precioUnitarioLb = precioExactoLb(Math.round(totalPagado * 100), librasCompradas);   // total exacto, sin perder centavos
+    const baseSinRedondeo = totalBaseCompra();
 
     const [almacenId, productoId, proveedorId] = await Promise.all([
       obtenerAlmacenId(),
@@ -4579,7 +4614,7 @@ async function guardarUsuarioAdmin(id){
       p_forma_pago: 'efectivo',
       p_pagado: totalPagado,
       p_fecha: (document.getElementById('fecha')?.value || fechaLocalISO()),
-      p_notas: `Proveedor: ${proveedorNombre} | Unidad original: ${unidad} (${peso})`
+      p_notas: `Proveedor: ${proveedorNombre} | Unidad original: ${unidad} (${peso})` + (Math.abs(totalPagado - baseSinRedondeo) >= 0.005 ? ` | Total redondeado: $${baseSinRedondeo.toFixed(2)} → $${totalPagado.toFixed(2)}` : '')
     });
 
     if(error) throw error;
@@ -4603,6 +4638,7 @@ async function guardarUsuarioAdmin(id){
     if(typeof actualizarCalculadoraBaba==='function') actualizarCalculadoraBaba();
     const totalEl=document.getElementById('total_display');
     if(totalEl) totalEl.innerText='$ 0.00';
+    _totalCompraAjustado = null; { const rb=document.getElementById('compra_redondeo'); if(rb) rb.classList.add('hidden'); const o=document.getElementById('compra_total_otro'); if(o) o.value=''; }
     const fecha=document.getElementById('fecha');
     if(fecha) fecha.value = fechaLocalISO();
 
@@ -6994,7 +7030,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 67;
+  const VERSION_APP = 68;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
