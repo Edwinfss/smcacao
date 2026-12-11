@@ -521,8 +521,8 @@ async function imprimirComoWalkPrintIOS() {
   let errores = 0, paso = 'elegir impresora';
   try {
     if (!bleDev) {
-      try { bleDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'YHK' }], optionalServices: SERVICIOS }); }
-      catch (e1) { log('  (lista filtrada no disponible: ' + textoError(e1) + ') → mostrando todos'); bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS }); }
+      log('Elige la impresora en la lista (puede salir sin nombre o con otro nombre)…');
+      bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
     }
     log('W: impresora "' + (bleDev.name || '') + '"');
     paso = 'conectar';
