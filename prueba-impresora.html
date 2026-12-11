@@ -380,11 +380,24 @@ async function imprimirBLE2(canal, trozo, conConf, pausa) {
     const t0 = Date.now();
     // primero los comandos de inicio, solos, y una pausa (como WalkPrint)
     const ini = bytes.slice(0, 6), resto = bytes.slice(6);
-    if (conConf) await c.writeValueWithResponse(ini); else await c.writeValueWithoutResponse(ini);
+    let ch = c;
+    const escribir = async parte => {
+      for (let k = 0; k < 4; k++) {
+        try { if (conConf) await ch.writeValueWithResponse(parte); else await ch.writeValueWithoutResponse(parte); return; }
+        catch (e) {
+          log('  reintento ' + (k + 1) + ' (' + e.message + ')'); await esperar(400 + k * 400);
+          if (!bleDev.gatt.connected) { await bleDev.gatt.connect(); }
+          const s2 = await bleDev.gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+          ch = (await s2.getCharacteristics()).find(x => x.uuid.slice(9, 13) === canal);
+        }
+      }
+      throw new Error('la impresora no aceptó los datos después de 4 intentos');
+    };
+    await escribir(ini);
     await esperar(300);
     for (let i = 0; i < resto.length; i += trozo) {
       const parte = resto.slice(i, i + trozo);
-      if (conConf) await c.writeValueWithResponse(parte); else { await c.writeValueWithoutResponse(parte); await esperar(pausa || 20); }
+      await escribir(parte); if (!conConf) await esperar(pausa || 20); else await esperar(5);
       if (i % (trozo * 120) === 0) log('  ' + Math.round(i / resto.length * 100) + '%');
     }
     log('✔ BLE ' + canal + ' enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket?');
