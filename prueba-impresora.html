@@ -46,6 +46,7 @@
     <b>🍏 Prueba para iPhone: Bluetooth BLE en pedazos pequeños</b>
     <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
     Antes: cierra WalkPrint.</p>
+    <button onclick="diagnosticoBLE()" style="background:#5C3A21">🔎 Diagnóstico BLE (preguntarle a la impresora)</button>
     <button onclick="imprimirBLE(20)">H1. BLE · pedazos de 20 (más seguro)</button>
     <button class="sec" onclick="imprimirBLE(100)">H2. BLE · pedazos de 100</button>
     <button class="sec" onclick="imprimirBLE(20, true)">H3. BLE · pedazos de 20 con confirmación (lento)</button>
@@ -356,6 +357,32 @@ async function imprimirBLE(trozo, conConfirmacion) {
     log('✔ BLE enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket bien?');
   } catch (e) { log('✖ BLE: ' + e.name + ': ' + e.message); bleChars = null; }
   _ocupado = false;
+}
+
+async function diagnosticoBLE() {
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth.'); return; }
+  try {
+    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+    const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    const cs = await s.getCharacteristics();
+    let respuestas = 0;
+    for (const c of cs.filter(c => c.properties.notify || c.properties.indicate)) {
+      try { await c.startNotifications(); c.addEventListener('characteristicvaluechanged', e => { respuestas++; const v = new Uint8Array(e.target.value.buffer); log('  ← por ' + c.uuid.slice(9, 13) + ': "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '" [' + Array.from(v).map(b => b.toString(16).padStart(2, '0')).join(' ') + ']'); }); log('Escuchando ' + c.uuid.slice(9, 13)); } catch (e) { log('No pude escuchar ' + c.uuid.slice(9, 13) + ': ' + e.message); }
+    }
+    for (const c of cs.filter(c => c.properties.write || c.properties.writeWithoutResponse)) {
+      for (const q of [[0x1e, 0x47, 0x03], [0x1d, 0x67, 0x39], [0x10, 0x04, 0x01]]) {
+        try {
+          const v = new Uint8Array(q);
+          if (c.properties.write) await c.writeValueWithResponse(v); else await c.writeValueWithoutResponse(v);
+          log('→ ' + c.uuid.slice(9, 13) + ' pregunta ' + q.map(b => b.toString(16)).join(' '));
+        } catch (e) { log('✖ ' + c.uuid.slice(9, 13) + ': ' + e.message); }
+        await esperar(700);
+      }
+    }
+    await esperar(1500);
+    log(respuestas ? '✔ La impresora contestó ' + respuestas + ' vez/veces por BLE.' : '✖ La impresora no contestó nada por BLE.');
+  } catch (e) { log('✖ Diagnóstico: ' + e.name + ': ' + e.message); }
 }
 
 async function copiarLog() {
