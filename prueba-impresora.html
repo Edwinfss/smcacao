@@ -47,6 +47,8 @@
     <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
     Antes: cierra WalkPrint.</p>
     <button onclick="diagnosticoBLE()" style="background:#5C3A21">🔎 Diagnóstico BLE (preguntarle a la impresora)</button>
+    <button onclick="imprimirBLEchico()" style="background:#1B5E20">H7. Canal 8841 · ticket CHIQUITO (prueba rápida)</button>
+    <button onclick="imprimirBLE2('8841', 20, false, 70)" style="background:#1B5E20">H8. Canal 8841 · ticket completo MUY lento (~1 min)</button>
     <button onclick="imprimirBLE2('6daa', 20, true)" style="background:#1B5E20">H4. Canal 6daa · con confirmación · pedazos de 20</button>
     <button onclick="imprimirBLE2('6daa', 180, true)" style="background:#1B5E20">H5. Canal 6daa · con confirmación · pedazos de 180</button>
     <button onclick="imprimirBLE2('8841', 20, false, 40)" style="background:#1B5E20">H6. Canal 8841 · sin confirmación · lento</button>
@@ -402,6 +404,25 @@ async function imprimirBLE2(canal, trozo, conConf, pausa) {
     }
     log('✔ BLE ' + canal + ' enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket?');
   } catch (e) { log('✖ BLE ' + canal + ': ' + e.name + ': ' + e.message); }
+  _ocupado = false;
+}
+
+async function imprimirBLEchico() {
+  // Un ticket de solo 40 filas (≈2 KB). Si esto imprime y el grande no, el problema es la velocidad (la impresora se llena).
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth.'); return; }
+  if (_ocupado) return; _ocupado = true;
+  try {
+    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+    const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    const c = (await s.getCharacteristics()).find(x => x.uuid.slice(9, 13) === '8841');
+    const W = 384, cv = document.createElement('canvas'); cv.width = W; cv.height = 40;
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, 40); x.fillStyle = '#000'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText('¡FUNCIONA BLE!', W / 2, 32);
+    const bytes = bytesWalkPrint(cv, Number($('osc').value));
+    log('H7: enviando ' + bytes.length + ' bytes por 8841…');
+    for (let i = 0; i < bytes.length; i += 20) { await c.writeValueWithoutResponse(bytes.slice(i, i + 20)); await esperar(40); }
+    log('✔ H7 enviado. ¿Salió "¡FUNCIONA BLE!"?');
+  } catch (e) { log('✖ H7: ' + e.name + ': ' + e.message); }
   _ocupado = false;
 }
 
