@@ -522,7 +522,17 @@ async function imprimirComoWalkPrintIOS() {
   try {
     if (!bleDev) {
       log('Elige la impresora en la lista (puede salir sin nombre o con otro nombre)…');
-      bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+      const ISSC = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
+      const intentos = [
+        ['nombre YHK', { filters: [{ namePrefix: 'YHK' }], optionalServices: [ISSC] }],
+        ['servicio ISSC', { filters: [{ services: [ISSC] }] }],
+        ['todos', { acceptAllDevices: true, optionalServices: [ISSC] }]
+      ];
+      for (const [nom, op] of intentos) {
+        try { bleDev = await navigator.bluetooth.requestDevice(op); log('  lista "' + nom + '" ✔'); break; }
+        catch (e) { log('  lista "' + nom + '": ' + textoError(e)); }
+      }
+      if (!bleDev) throw new Error('no se pudo elegir la impresora');
     }
     log('W: impresora "' + (bleDev.name || '') + '"');
     paso = 'conectar';
