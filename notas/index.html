@@ -300,7 +300,9 @@
       <div class="total num" id="g-total"></div>
       <div class="suave num" id="g-detalle"></div>
     </div>
-    <p><button class="btn btn-hoja" type="button" id="btn-recibo-img">🖼️ Recibo para imprimir</button></p>
+    <p class="solo-directo"><button class="btn btn-hoja" type="button" id="btn-imp-directo">🖨️ Imprimir ticket</button></p>
+    <p class="solo-directo" style="margin-top:-6px;text-align:center"><button class="btn-texto" type="button" id="btn-imp-otra" style="font-size:.9rem">Elegir otra impresora</button></p>
+    <p><button class="btn btn-borde" type="button" id="btn-recibo-img">🖼️ Recibo como imagen (impresora por app)</button></p>
     <p><button class="btn btn-borde" type="button" id="btn-whatsapp">Enviar al productor por WhatsApp</button></p>
     <p><button class="btn btn-borde" type="button" id="btn-otra">Nueva nota</button></p>
     <p class="centro"><button class="btn-texto" type="button" id="btn-ir-inicio">Ir al inicio</button></p>
@@ -574,7 +576,7 @@ function pintarInicio() {
       <div class="arriba"><b>${n.numero ? 'N° ' + n.numero + ' ' : ''}${esc(n.proveedor_nombre)}</b><span class="monto num">${dinero(n.total)}</span></div>
       <div class="suave num">${fechaBonita(n.fecha)}, ${esc((NOMBRE_TIPO[n.tipo] || n.tipo).toLowerCase())}, ${libras(n.libras_netas)} lb</div>
       <span class="estado ${cls}">${txt}</span>
-      ${['pendiente', 'aprobada', 'sinenviar'].includes(n.estado) && n.client_uuid ? `<button class="btn-texto" style="padding-left:0" onclick="reciboImagen('${n.client_uuid}')">🖼️ Recibo para imprimir</button>` : ''}
+      ${['pendiente', 'aprobada', 'sinenviar'].includes(n.estado) && n.client_uuid ? `${'serial' in navigator ? `<button class="btn-texto" style="padding-left:0" onclick="imprimirNotaDirecto('${n.client_uuid}')">🖨️ Imprimir</button>` : ''}<button class="btn-texto" style="padding-left:0" onclick="reciboImagen('${n.client_uuid}')">🖼️ Imagen</button>` : ''}
       ${n.estado === 'corregida' ? `<div class="suave">La reemplazaste con una corrección. El dueño la anula al aprobar la nueva.</div>` : ''}
       ${n.estado === 'eliminada' ? `<div class="suave">La eliminaste. Ya no cuenta en tu plata; al dueño le aparece anulada.</div>` : ''}
       ${['pendiente', 'sinenviar', 'error'].includes(n.estado) ? `<div style="display:flex;gap:18px"><button class="btn-texto" style="padding-left:0" onclick="corregirNota('${n.client_uuid}')">✏️ Corregir</button><button class="btn-texto" style="padding-left:0;color:var(--rojo)" onclick="eliminarNota('${n.client_uuid}')">🗑️ Eliminar</button></div>` : ''}
@@ -1242,6 +1244,62 @@ window.reciboImagen = async function (uuid) {
   mensaje('Imagen guardada en Descargas. Ábrela en la app de tu impresora.');
 };
 
+
+// ===================== IMPRESIÓN DIRECTA POR BLUETOOTH (impresoras térmicas de 58 mm) =====================
+// Bluetooth clásico (puerto serie), igual que WalkPrint: 1D 49 F0 (oscuridad), ESC @, imagen GS v 0 y avances.
+// Funciona en Chrome de Android (versión 138 o más nueva) y en Chrome de computadora. En iPhone no se puede.
+const SPP_UUID = '00001101-0000-1000-8000-00805f9b34fb';
+let _puertoImp = null, _imprimiendo = false;
+const puedeImprimirDirecto = () => 'serial' in navigator;
+function bytesTicketDirecto(cv) {
+    const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data, anchoB = Math.ceil(W / 8);
+    const out = [0x1d, 0x49, 0xf0, 0x32, 0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, anchoB & 0xff, anchoB >> 8, H & 0xff, H >> 8];
+    for (let y = 0; y < H; y++) for (let xb = 0; xb < anchoB; xb++) {
+        let b = 0;
+        for (let k = 0; k < 8; k++) { const x = xb * 8 + k; if (x < W) { const i = (y * W + x) * 4; if (d[i] + d[i + 1] + d[i + 2] < 384) b |= 0x80 >> k; } }
+        out.push(b);
+    }
+    out.push(0x0a, 0x0a, 0x0a, 0x0a);
+    return new Uint8Array(out);
+}
+async function obtenerPuertoImpresora(elegirOtra) {
+    if (_puertoImp && !elegirOtra) return _puertoImp;
+    if (!elegirOtra) {
+        const ya = (await navigator.serial.getPorts()).find(p => { try { return (p.getInfo().bluetoothServiceClassId || '') === SPP_UUID; } catch (e) { return false; } });
+        if (ya) return (_puertoImp = ya);
+    }
+    _puertoImp = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP_UUID], filters: [{ bluetoothServiceClassId: SPP_UUID }] });
+    return _puertoImp;
+}
+async function imprimirCanvasDirecto(cv, elegirOtra) {
+    if (!puedeImprimirDirecto()) { mensaje('Este navegador no puede imprimir directo. En Android usa Chrome actualizado; en iPhone usa "Imprimir con impresora gatito (imagen)".', true); return false; }
+    if (_imprimiendo) return false;
+    _imprimiendo = true;
+    const bytes = bytesTicketDirecto(cv);
+    for (let intento = 0; intento < 2; intento++) {
+        try {
+            const p = await obtenerPuertoImpresora(elegirOtra && intento === 0);
+            if (!p.writable) await p.open({ baudRate: 115200 });
+            const w = p.writable.getWriter();
+            try { for (let i = 0; i < bytes.length; i += 512) { await w.write(bytes.slice(i, i + 512)); await new Promise(r => setTimeout(r, 20)); } }
+            finally { w.releaseLock(); }
+            mensaje('🖨️ Ticket enviado a la impresora.');
+            _imprimiendo = false; return true;
+        } catch (e) {
+            if (e && e.name === 'NotFoundError') { mensaje('No elegiste impresora. Emparéjala primero en Ajustes → Bluetooth del celular.', true); break; }
+            try { if (_puertoImp) await _puertoImp.close(); } catch (x) {}
+            if (intento === 1) mensaje('No se pudo imprimir: ' + (e.message || e) + '. Revisa que la impresora esté prendida y que WalkPrint esté cerrado.', true);
+        }
+    }
+    _imprimiendo = false; return false;
+}
+window.imprimirNotaDirecto = async function (uuid, elegirOtra) {
+  const n = datosNotaRecibo(uuid);
+  if (!n) { mensaje('No encontré esa nota.', true); return; }
+  const cv = dibujarTicket(modeloTicket(n), configRecibo(), await cargarLogoNotas());
+  if (await imprimirCanvasDirecto(cv, elegirOtra)) marcarImpreso(uuid);
+};
+
 function textoWhatsApp(n) {
   const c = calcular({ pesadas: n.pesadas, precio: n.precio, unidad: n.unidad, cobro: n.cobro, tipo: n.tipo });
   const lineas = n.pesadas.map((p, i) => `${i + 1}) ${libras(p.bruto)} lb`);
@@ -1258,6 +1316,9 @@ function textoWhatsApp(n) {
   ].join('\n');
 }
 $('btn-recibo-img').addEventListener('click', () => { if (ultimaGuardada) reciboImagen(ultimaGuardada.client_uuid); });
+$('btn-imp-directo').addEventListener('click', () => { if (ultimaGuardada) imprimirNotaDirecto(ultimaGuardada.client_uuid); });
+$('btn-imp-otra').addEventListener('click', () => { if (ultimaGuardada) imprimirNotaDirecto(ultimaGuardada.client_uuid, true); });
+if (!('serial' in navigator)) document.querySelectorAll('.solo-directo').forEach(e => e.style.display = 'none');
 $('btn-whatsapp').addEventListener('click', () => {
   if (!ultimaGuardada) return;
   const pp = buscarProductor(ultimaGuardada.proveedor_nombre);

@@ -1065,7 +1065,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v68</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v69</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -1979,7 +1979,8 @@ async function manejarSubmitLoginGate(event){
             </div>
             <div class="tk-res" id="tk_resumen"></div>
             <div class="flex gap-2 flex-wrap mb-3">
-                <button type="button" onclick="ticketResumenDia()" class="dash-btn-sec" style="background:#2B1A12;color:#fff;border-color:#2B1A12">🧾 Ticket resumen del día</button>
+                <button type="button" onclick="ticketResumenDia(true)" class="dash-btn-sec imp-directo-sel" style="background:#1B5E20;color:#fff;border-color:#1B5E20">🖨️ Imprimir resumen directo</button>
+                <button type="button" onclick="ticketResumenDia()" class="dash-btn-sec" style="background:#2B1A12;color:#fff;border-color:#2B1A12">🧾 Ticket resumen (imagen)</button>
                 <button type="button" onclick="excelTicketsDia()" class="dash-btn-sec">📄 Descargar Excel del día</button>
             </div>
             <div class="dash-card dash-mb">
@@ -4153,6 +4154,7 @@ async function guardarUsuarioAdmin(id){
             } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudo armar el ticket: ' + escP(e.message || e) + '</p>'; }
         }
         async function pintarTicketEnModal() {
+            ['btn-imp-directo', 'btn-imp-otra'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = puedeImprimirDirecto() ? '' : 'none'; });
             const cv = dibujarTicket(_reciboActual.t, cfgRecibo(), await cargarImagenLogo(cfgRecibo().logo));
             document.getElementById('recibo-contenido').innerHTML = `<img src="${cv.toDataURL('image/png')}" alt="Ticket" style="width:100%;max-width:300px;display:block;margin:0 auto;border:1px solid #eee">`;
         }
@@ -4351,6 +4353,7 @@ async function guardarUsuarioAdmin(id){
             } catch (e) { box.innerHTML = '<p class="rc-vacio">No se pudieron cargar los tickets: ' + escP(e.message || e) + '</p>'; }
         }
         function pintarTicketsDia() {
+            document.querySelectorAll('.imp-directo-sel').forEach(b => b.style.display = puedeImprimirDirecto() ? '' : 'none');
             const { filas, fecha } = _ticketsDia, lb = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
             const tot = filas.reduce((s, f) => s + f.total, 0), pend = filas.reduce((s, f) => s + f.saldo, 0), libras = filas.reduce((s, f) => s + f.libras, 0);
             const porAprobar = filas.filter(f => f.estado === 'Por aprobar').length;
@@ -4380,7 +4383,7 @@ async function guardarUsuarioAdmin(id){
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tickets-${fecha}.csv`; document.body.appendChild(a); a.click();
             setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
         }
-        async function ticketResumenDia() {
+        async function ticketResumenDia(directo) {
             const { filas, fecha } = _ticketsDia;
             if (!filas.length) { mostrarToast('No hay tickets ese día.', 'error'); return; }
             const cfg = cfgRecibo(), logo = await cargarImagenLogo(cfg.logo), W = 384, M = 10;
@@ -4406,11 +4409,67 @@ async function guardarUsuarioAdmin(id){
             p('TOTAL', dineroP(tot), 28, true); p('Pagado', dineroP(tot - pend), 19); if (pend > 0.004) p('Quedó debiendo', dineroP(pend), 19, true);
             y += 8; c('Impreso: ' + new Date().toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' }), 14); y += 24;
             const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y); out.getContext('2d').drawImage(cv, 0, 0);
+            if (directo) { await imprimirCanvasDirecto(out); return; }
             const blob = await new Promise(r => out.toBlob(r, 'image/png')), nombre = `resumen-${fecha}.png`, archivo = new File([blob], nombre, { type: 'image/png' });
             if (navigator.canShare && navigator.canShare({ files: [archivo] })) { try { await navigator.share({ files: [archivo], title: 'Resumen del día' }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
             setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
             mostrarToast('Resumen guardado en Descargas.');
+        }
+
+
+        // ===================== IMPRESIÓN DIRECTA POR BLUETOOTH (impresoras térmicas de 58 mm) =====================
+        // Bluetooth clásico (puerto serie), igual que WalkPrint: 1D 49 F0 (oscuridad), ESC @, imagen GS v 0 y avances.
+        // Funciona en Chrome de Android (versión 138 o más nueva) y en Chrome de computadora. En iPhone no se puede.
+        const SPP_UUID = '00001101-0000-1000-8000-00805f9b34fb';
+        let _puertoImp = null, _imprimiendo = false;
+        const puedeImprimirDirecto = () => 'serial' in navigator;
+        function bytesTicketDirecto(cv) {
+            const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data, anchoB = Math.ceil(W / 8);
+            const out = [0x1d, 0x49, 0xf0, 0x32, 0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, anchoB & 0xff, anchoB >> 8, H & 0xff, H >> 8];
+            for (let y = 0; y < H; y++) for (let xb = 0; xb < anchoB; xb++) {
+                let b = 0;
+                for (let k = 0; k < 8; k++) { const x = xb * 8 + k; if (x < W) { const i = (y * W + x) * 4; if (d[i] + d[i + 1] + d[i + 2] < 384) b |= 0x80 >> k; } }
+                out.push(b);
+            }
+            out.push(0x0a, 0x0a, 0x0a, 0x0a);
+            return new Uint8Array(out);
+        }
+        async function obtenerPuertoImpresora(elegirOtra) {
+            if (_puertoImp && !elegirOtra) return _puertoImp;
+            if (!elegirOtra) {
+                const ya = (await navigator.serial.getPorts()).find(p => { try { return (p.getInfo().bluetoothServiceClassId || '') === SPP_UUID; } catch (e) { return false; } });
+                if (ya) return (_puertoImp = ya);
+            }
+            _puertoImp = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP_UUID], filters: [{ bluetoothServiceClassId: SPP_UUID }] });
+            return _puertoImp;
+        }
+        async function imprimirCanvasDirecto(cv, elegirOtra) {
+            if (!puedeImprimirDirecto()) { mostrarToast('Este navegador no puede imprimir directo. En Android usa Chrome actualizado; en iPhone usa "Imprimir con impresora gatito (imagen)".', 'error'); return false; }
+            if (_imprimiendo) return false;
+            _imprimiendo = true;
+            const bytes = bytesTicketDirecto(cv);
+            for (let intento = 0; intento < 2; intento++) {
+                try {
+                    const p = await obtenerPuertoImpresora(elegirOtra && intento === 0);
+                    if (!p.writable) await p.open({ baudRate: 115200 });
+                    const w = p.writable.getWriter();
+                    try { for (let i = 0; i < bytes.length; i += 512) { await w.write(bytes.slice(i, i + 512)); await new Promise(r => setTimeout(r, 20)); } }
+                    finally { w.releaseLock(); }
+                    mostrarToast('🖨️ Ticket enviado a la impresora.');
+                    _imprimiendo = false; return true;
+                } catch (e) {
+                    if (e && e.name === 'NotFoundError') { mostrarToast('No elegiste impresora. Emparéjala primero en Ajustes → Bluetooth del celular.', 'error'); break; }
+                    try { if (_puertoImp) await _puertoImp.close(); } catch (x) {}
+                    if (intento === 1) mostrarToast('No se pudo imprimir: ' + (e.message || e) + '. Revisa que la impresora esté prendida y que WalkPrint esté cerrado.', 'error');
+                }
+            }
+            _imprimiendo = false; return false;
+        }
+        async function imprimirReciboDirecto(elegirOtra) {
+            if (!_reciboActual) return;
+            const cv = dibujarTicket(_reciboActual.t, cfgRecibo(), await cargarImagenLogo(cfgRecibo().logo));
+            if (await imprimirCanvasDirecto(cv, elegirOtra)) despuesDeImprimir();
         }
 
         function pintarDisponibleVenta() {
@@ -7017,6 +7076,8 @@ async function guardarUsuarioAdmin(id){
             <div class="bg-white rounded-2xl w-full max-w-sm shadow-xl" style="max-height:94vh;display:flex;flex-direction:column">
                 <div style="overflow:auto;padding:16px 16px 4px"><div id="recibo-contenido" class="recibo"></div></div>
                 <div class="grid grid-cols-2 gap-2 p-4 border-t">
+                    <button type="button" id="btn-imp-directo" onclick="imprimirReciboDirecto()" class="col-span-2 font-bold py-3 rounded-lg text-white" style="background:#1B5E20">🖨️ Imprimir directo (Bluetooth)</button>
+                    <button type="button" id="btn-imp-otra" onclick="imprimirReciboDirecto(true)" class="col-span-2 text-xs underline" style="color:#5C3A21;margin-top:-4px">Elegir otra impresora</button>
                     <button type="button" onclick="enviarReciboWhatsApp()" class="font-bold py-3 rounded-lg text-white" style="background:#1B8A3A">WhatsApp</button>
                     <button type="button" onclick="imprimirRecibo()" class="font-bold py-3 rounded-lg text-white" style="background:#2B1A12">🖨️ Imprimir</button>
                     <button type="button" onclick="reciboComoImagen()" class="border font-bold py-3 rounded-lg col-span-2" style="border-color:#D4AF37;background:#FBF6EC">🖼️ Imprimir con impresora gatito (imagen)</button>
@@ -7030,7 +7091,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 68;
+  const VERSION_APP = 69;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
