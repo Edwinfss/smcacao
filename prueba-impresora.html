@@ -36,6 +36,13 @@
     3. Activa el Bluetooth y la ubicación del celular.</p>
   </div>
 
+  <div class="card" style="border:2px solid #1B5E20">
+    <b>⭐ NUEVO: Bluetooth clásico (como WalkPrint)</b>
+    <p style="margin:6px 0 8px;font-size:14px">1. Primero empareja la impresora en <b>Ajustes → Bluetooth</b> del celular (si te pide clave: 0000 o 1234).<br>
+    2. Cierra WalkPrint.<br>3. Toca el botón verde y elige <b>YHK-D0CC</b>.</p>
+    <button onclick="imprimirClasico()" style="background:#1B5E20">Imprimir por Bluetooth clásico</button>
+  </div>
+  <p style="font-size:13px;color:#7A6A5C">Las pruebas de abajo usan Bluetooth BLE (ya probadas, salen puntitos).</p>
   <button id="btnBuscar" onclick="buscar()">1. Buscar mi impresora</button>
   <label for="osc">Oscuridad de la impresión</label>
   <input type="range" id="osc" min="1" max="5" value="3">
@@ -82,7 +89,8 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
 const hex = u => typeof u === 'string' ? u : '0x' + u.toString(16).padStart(4, '0');
 
 if (!navigator.bluetooth) { $('noSoporta').style.display = 'block'; $('btnBuscar').disabled = true; }
-log('Navegador: ' + navigator.userAgent.replace(/\) .*/, ')'));
+log('Navegador: ' + navigator.userAgent.replace(/\) .*/, ')') + ' · Chrome ' + ((navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || '?'));
+log('Bluetooth clásico (Web Serial): ' + ('serial' in navigator ? 'sí' : 'NO (actualiza Chrome a la versión 138 o más nueva)'));
 log('Bluetooth web: ' + (navigator.bluetooth ? 'sí' : 'NO'));
 
 async function buscar() {
@@ -272,6 +280,38 @@ async function probarModo(modo) {
     log('✔ Modo ' + window._modo + ' enviado. ¿Salió papel?');
   } catch (e) { log('✖ Modo ' + window._modo + ': ' + e.message); }
   finally { _ocupado = false; document.querySelectorAll('#modos button').forEach(b => b.disabled = false); }
+}
+
+// ---------- Bluetooth clásico (puerto serie RFCOMM), igual que WalkPrint ----------
+const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+let puertoSerie = null;
+function bytesWalkPrint(cv, oscuridad) {
+  const filas = aFilas(cv), dens = [0, 0x20, 0x28, 0x32, 0x40, 0x50][oscuridad];
+  const out = [0x1d, 0x49, 0xf0, dens, 0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 48, 0, filas.length & 0xff, filas.length >> 8];
+  filas.forEach(f => f.forEach(b => out.push(invertirBits(b))));
+  out.push(0x0a, 0x0a, 0x0a, 0x0a);
+  return new Uint8Array(out);
+}
+async function imprimirClasico() {
+  if (!('serial' in navigator)) { log('✖ Este Chrome no tiene Bluetooth clásico para páginas web. Actualiza Google Chrome desde Play Store (versión 138 o más nueva) y vuelve a intentar.'); return; }
+  try {
+    if (!puertoSerie) {
+      log('Elige la impresora en la lista (debe estar emparejada en Ajustes → Bluetooth)…');
+      puertoSerie = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP], filters: [{ bluetoothServiceClassId: SPP }] });
+      const info = puertoSerie.getInfo ? puertoSerie.getInfo() : {};
+      log('Elegida ✔ ' + JSON.stringify(info));
+    }
+    if (!puertoSerie.writable) { await puertoSerie.open({ baudRate: 115200 }); log('Conectada por Bluetooth clásico ✔'); }
+    const bytes = bytesWalkPrint(ticketPrueba(), Number($('osc').value));
+    log('Imprimiendo ' + bytes.length + ' bytes…');
+    const w = puertoSerie.writable.getWriter();
+    for (let i = 0; i < bytes.length; i += 512) { await w.write(bytes.slice(i, i + 512)); await esperar(20); }
+    w.releaseLock();
+    log('✔ Enviado por Bluetooth clásico. ¿Salió el ticket "¡FUNCIONA!"?');
+  } catch (e) {
+    log('✖ ' + (e.name === 'NotFoundError' ? 'No elegiste ninguna impresora (o no está emparejada en Ajustes → Bluetooth).' : e.name + ': ' + e.message));
+    try { if (puertoSerie && puertoSerie.readable === null && puertoSerie.writable === null) puertoSerie = null; } catch (x) {}
+  }
 }
 
 async function copiarLog() {
