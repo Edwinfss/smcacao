@@ -42,6 +42,13 @@
     2. Cierra WalkPrint.<br>3. Toca el botón verde y elige <b>YHK-D0CC</b>.</p>
     <button onclick="imprimirClasico()" style="background:#1B5E20">Imprimir por Bluetooth clásico</button>
   </div>
+  <div class="card" style="border:3px solid #B54708">
+    <b>🍏 iPhone: IGUAL que WalkPrint (copiado del registro del iPhone)</b>
+    <p style="margin:6px 0 8px;font-size:14px">1. Cierra WalkPrint (deslízala hacia arriba para cerrarla del todo).<br>
+    2. Abre esta página en la app <b>Bluefy</b>.<br>
+    3. Toca el botón naranja y elige <b>YHK-D0CC</b>. Tarda unos 30 a 50 segundos: no cierres la página.</p>
+    <button onclick="imprimirComoWalkPrintIOS()" style="background:#B54708">W. Imprimir igual que WalkPrint</button>
+  </div>
   <div class="card" style="border:2px solid #2B1A12">
     <b>🍏 Prueba para iPhone: Bluetooth BLE en pedazos pequeños</b>
     <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
@@ -487,6 +494,56 @@ async function imprimirBLErapido(lineas, pausa, extra) {
     await mandar(new Uint8Array([0x0a, 0x0a, 0x0a, 0x0a]));
     log('✔ Enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s' + (errores ? ' · la impresora dijo "e" ' + errores + ' vez/veces' : ' · sin avisos de error') + '. ¿Salió bien?');
   } catch (e) { log('✖ Rápido: ' + e.name + ': ' + e.message); }
+  _ocupado = false;
+}
+
+// ---------- W: réplica exacta de WalkPrint en iPhone (registro Bluetooth del 11-12-2026) ----------
+// WalkPrint manda: 1E 47 03 · 1D 67 53 · 1B 40 · 1D 49 F0 14 · y luego CADA línea de la imagen como su propio
+// comando GS v 0 de 1 línea (1D 76 30 00 30 00 01 00 + 48 bytes) · al final 0A 0A 0A.
+// Todo por el canal 8841, escribiendo CON confirmación, en pedazos de 244 bytes, uno tras otro.
+function bytesWalkPrintIOS(cv) {
+  const filas = aFilas(cv).map(f => Array.from(f).map(invertirBits));
+  const out = [0x1b, 0x40, 0x1d, 0x49, 0xf0, 0x14];
+  filas.forEach(f => out.push(0x1d, 0x76, 0x30, 0x00, 0x30, 0x00, 0x01, 0x00, ...f));
+  out.push(0x0a, 0x0a, 0x0a);
+  return new Uint8Array(out);
+}
+async function imprimirComoWalkPrintIOS() {
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth. En iPhone abre esta página en la app Bluefy.'); return; }
+  if (_ocupado) { log('Espera: todavía se está enviando.'); return; }
+  _ocupado = true;
+  let errores = 0;
+  try {
+    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'YHK' }], optionalServices: SERVICIOS }).catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS }));
+    log('W: impresora "' + (bleDev.name || '') + '"');
+    const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    const cs = await s.getCharacteristics();
+    const c = cs.find(x => x.uuid.slice(9, 13) === '8841');
+    const aviso = cs.find(x => x.uuid.slice(9, 13) === '1e4d');
+    if (!c) throw new Error('no encontré el canal 8841');
+    if (aviso && !aviso._escW) { try { await aviso.startNotifications(); aviso._escW = 1; aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); if (v.length === 1 && v[0] === 0x65) errores++; log('  ← impresora: "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '"'); }); } catch (e) {} }
+    let trozo = 244;
+    const mandar = async arr => {
+      for (let i = 0; i < arr.length;) {
+        const parte = arr.slice(i, i + trozo);
+        try { await c.writeValueWithResponse(parte); i += parte.length; }
+        catch (e) { const sig = { 244: 180, 180: 120, 120: 60, 60: 20 }[trozo]; if (!sig) throw e; trozo = sig; log('  pedazo más chico: ' + trozo + ' (' + e.message + ')'); await esperar(150); }
+      }
+    };
+    // 1) saludo igual que WalkPrint
+    await mandar(new Uint8Array([0x1e, 0x47, 0x03])); await esperar(450);
+    await mandar(new Uint8Array([0x1d, 0x67, 0x53])); await esperar(450);
+    // 2) el ticket, línea por línea
+    const bytes = bytesWalkPrintIOS(ticketPrueba());
+    log('W: enviando ' + bytes.length + ' bytes (tarda ~' + Math.round(bytes.length / 2300) + ' s)…');
+    const t0 = Date.now();
+    for (let i = 0; i < bytes.length; i += 244 * 20) {
+      await mandar(bytes.slice(i, i + 244 * 20));
+      log('  ' + Math.min(100, Math.round((i + 244 * 20) / bytes.length * 100)) + '%');
+    }
+    log('✔ W enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s' + (errores ? ' · la impresora dijo "e" ' + errores + ' vez/veces' : '') + '. ¿Salió el ticket bien?');
+  } catch (e) { log('✖ W: ' + e.name + ': ' + e.message); try { if (bleDev && !bleDev.gatt.connected) bleDev = null; } catch (x) {} }
   _ocupado = false;
 }
 
