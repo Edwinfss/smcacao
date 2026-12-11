@@ -48,7 +48,8 @@
     <button class="sec" onclick="probarModo('texto')">A. Solo texto (lo más simple)</button>
     <button class="sec" onclick="probarModo('escpos_bandas')">B. Imagen en partes pequeñas</button>
     <button class="sec" onclick="probarModo('phomemo')">C. Imagen modo "Phomemo"</button>
-    <button class="sec" onclick="probarModo('gatito')">D. Imagen modo "gatito" (51 78)</button>
+    <button onclick="probarModo('gatito')" style="background:#B54708">D. Modo "gatito" (51 78)</button>
+    <button onclick="probarModo('gatito2')" style="background:#B54708">D2. Modo "gatito" versión 2</button>
     <button class="sec" onclick="probarModo('escpos_lento')">E. Imagen normal, más lento</button>
     <label for="canal">Canal para mandar los datos</label>
     <select id="canal" style="width:100%;font-size:16px;padding:10px;border-radius:10px"></select>
@@ -205,7 +206,7 @@ async function probarModo(modo) {
   if (!caracteristica) return;
   if (_ocupado) { log('Espera: todavía se está enviando la prueba anterior.'); return; }
   _ocupado = true; document.querySelectorAll('#modos button').forEach(b => b.disabled = true);
-  window._modo = { texto: 'A', escpos_bandas: 'B', phomemo: 'C', gatito: 'D', escpos_lento: 'E', yhk: 'F', aiyin: 'G' }[modo];
+  window._modo = { texto: 'A', escpos_bandas: 'B', phomemo: 'C', gatito: 'D', gatito2: 'D2', escpos_lento: 'E', yhk: 'F', aiyin: 'G' }[modo];
   try {
     if (!dispositivo.gatt.connected) { await dispositivo.gatt.connect(); log('Reconectado.'); }
     const filas = aFilas(ticketChico()), osc = Number($('osc').value); let bytes = [];
@@ -256,11 +257,18 @@ async function probarModo(modo) {
       bytes.push(0x1b, 0x64, 0x02, 0x1b, 0x64, 0x02, 0x1f, 0x11, 0x08, 0x1f, 0x11, 0x0e, 0x1f, 0x11, 0x07, 0x1f, 0x11, 0x09);
     } else if (modo === 'gatito') {
       bytes = Array.from(bytesGatito(filas, osc));
+    } else if (modo === 'gatito2') {
+      // variante: sin comandos de "lattice", bits con el punto izquierdo en el bit alto, más energía y avance antes y después
+      const energia = [0, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000][osc], out = [];
+      out.push(...cmd(0xa3, [0x00]), ...cmd(0xaf, [energia & 0xff, energia >> 8]), ...cmd(0xbe, [0x00]), ...cmd(0xbd, [0x19]), ...cmd(0xa1, [0x10, 0x00]));
+      for (const f of filas) out.push(...cmd(0xa2, Array.from(f).map(invertirBits)));
+      out.push(...cmd(0xa1, [0x80, 0x00]));
+      bytes = out;
     } else if (modo === 'escpos_lento') {
       bytes = Array.from(bytesEscpos(filas, osc));
     }
     log('Modo ' + window._modo + ': enviando ' + bytes.length + ' bytes por ' + caracteristica.uuid.slice(0, 8) + '…');
-    await enviar(new Uint8Array(bytes), modo === 'escpos_lento' || modo === 'phomemo');
+    await enviar(new Uint8Array(bytes), ['escpos_lento', 'phomemo', 'gatito', 'gatito2'].includes(modo));
     log('✔ Modo ' + window._modo + ' enviado. ¿Salió papel?');
   } catch (e) { log('✖ Modo ' + window._modo + ': ' + e.message); }
   finally { _ocupado = false; document.querySelectorAll('#modos button').forEach(b => b.disabled = false); }
