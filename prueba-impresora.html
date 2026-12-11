@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de impresora · SM CACAO</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#F7F2EA;color:#2B1A12;margin:0;padding:18px;max-width:560px;margin:auto}
+  h1{font-size:24px;margin:6px 0 4px}
+  p{line-height:1.45}
+  .card{background:#fff;border:1px solid #EADFCF;border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 2px 10px rgba(43,26,18,.06)}
+  button{width:100%;font-size:18px;font-weight:800;border:0;border-radius:12px;padding:15px;margin:6px 0;background:#2B1A12;color:#fff}
+  button.sec{background:#fff;color:#2B1A12;border:1.5px solid #CDBFAE}
+  button:disabled{opacity:.5}
+  #log{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:pre-wrap;background:#111;color:#C9F7C9;border-radius:12px;padding:12px;min-height:90px;max-height:320px;overflow:auto}
+  .aviso{background:#FFF4DB;border:1px solid #F0D58A;border-radius:12px;padding:12px;font-size:14px}
+  .ok{background:#EAF4EA;border-color:#B9DDB9}
+  img{max-width:100%;border:1px solid #ddd;border-radius:8px}
+  label{font-size:14px;font-weight:700;display:block;margin-top:8px}
+  input[type=range]{width:100%}
+</style>
+</head>
+<body>
+  <h1>🖨️ Prueba de impresora</h1>
+  <p>Esta página prueba si tu impresora Bluetooth puede imprimir <b>directo</b> desde SM CACAO, sin abrir otra app.</p>
+
+  <div id="noSoporta" class="aviso" style="display:none">
+    Este navegador no puede conectarse a impresoras Bluetooth. Ábrela en <b>Google Chrome</b> en un celular <b>Android</b> (o en Chrome de la computadora).<br><br>
+    En <b>iPhone</b> no se puede: ahí sigue usando el botón <b>🖼️ Imprimir con impresora gatito (imagen)</b> del ticket.
+  </div>
+
+  <div class="card">
+    <b>Antes de empezar</b>
+    <p style="margin:6px 0 0">1. Prende la impresora y ponle papel.<br>
+    2. <b>Cierra la app de la impresora</b> (Tiny Print, Fun Print, etc.) para que no esté conectada a ella.<br>
+    3. Activa el Bluetooth y la ubicación del celular.</p>
+  </div>
+
+  <button id="btnBuscar" onclick="buscar()">1. Buscar mi impresora</button>
+  <label for="osc">Oscuridad de la impresión</label>
+  <input type="range" id="osc" min="1" max="5" value="3">
+  <button id="btnImprimir" onclick="imprimirPrueba()" disabled>2. Imprimir ticket de prueba</button>
+  <button class="sec" onclick="copiarLog()">Copiar el resultado para mandárselo a Claude</button>
+
+  <div class="card">
+    <b>Resultado</b>
+    <div id="log" style="margin-top:8px">Todavía no has buscado la impresora.</div>
+  </div>
+
+  <div class="card">
+    <b>Ticket que se va a imprimir</b>
+    <div style="margin-top:8px"><img id="vista" alt="Vista del ticket de prueba"></div>
+  </div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Servicios Bluetooth (BLE) que usan las mini impresoras térmicas más comunes.
+//  - 0xAE30 / 0xAE01: impresoras tipo "gatito" (GB01, GB02, GB03, MX05, MX06, MX08, MX10, YT01…)
+//  - 0xFF00 / 0xFF02: Phomemo T02/M02 y parecidas (ESC/POS por BLE)
+//  - 0x18F0 / 0x2AF1, 0xE7810A71…, 0x49535343…: impresoras de tickets ESC/POS por BLE
+// ---------------------------------------------------------------------------
+const SERVICIOS = [0xae30, 0xff00, 0x18f0, 0xaf30, 0xfee7, 0xffe0,
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ff00-0000-1000-8000-00805f9b34fb'];
+let dispositivo = null, caracteristica = null, protocolo = null;
+const $ = id => document.getElementById(id);
+const log = m => { const el = $('log'); if (el.dataset.limpio !== '1') { el.textContent = ''; el.dataset.limpio = '1'; } el.textContent += m + '\n'; el.scrollTop = 1e9; };
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+const hex = u => typeof u === 'string' ? u : '0x' + u.toString(16).padStart(4, '0');
+
+if (!navigator.bluetooth) { $('noSoporta').style.display = 'block'; $('btnBuscar').disabled = true; }
+log('Navegador: ' + navigator.userAgent.replace(/\) .*/, ')'));
+log('Bluetooth web: ' + (navigator.bluetooth ? 'sí' : 'NO'));
+
+async function buscar() {
+  try {
+    log('Buscando… elige tu impresora en la lista.');
+    dispositivo = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+    log('Elegiste: "' + (dispositivo.name || 'sin nombre') + '"');
+    const gatt = await dispositivo.gatt.connect();
+    log('Conectado ✔');
+    const servicios = await gatt.getPrimaryServices();
+    log('Servicios encontrados: ' + servicios.map(s => s.uuid.slice(4, 8)).join(', '));
+    caracteristica = null; protocolo = null;
+    for (const s of servicios) {
+      const corto = s.uuid.slice(4, 8);
+      let chars = [];
+      try { chars = await s.getCharacteristics(); } catch (e) {}
+      log('  servicio ' + corto + ': ' + chars.map(c => c.uuid.slice(4, 8) + (c.properties.writeWithoutResponse ? '(w)' : c.properties.write ? '(W)' : '') + (c.properties.notify ? '(n)' : '')).join(' '));
+      const escribible = chars.find(c => c.properties.writeWithoutResponse || c.properties.write);
+      if (!escribible) continue;
+      if (corto === 'ae30') { protocolo = 'gatito'; caracteristica = chars.find(c => c.uuid.slice(4, 8) === 'ae01') || escribible; break; }
+      if (!caracteristica) { protocolo = 'escpos'; caracteristica = chars.find(c => ['ff02', '2af1', 'bef8', 'ffe1'].includes(c.uuid.slice(4, 8))) || escribible; }
+    }
+    if (!caracteristica) { log('✖ No encontré cómo mandarle datos. Copia este resultado y mándaselo a Claude.'); return; }
+    log('Idioma que voy a usar: ' + (protocolo === 'gatito' ? 'impresora tipo gatito (AE30)' : 'ESC/POS') + ' · canal ' + caracteristica.uuid.slice(4, 8));
+    $('btnImprimir').disabled = false;
+    log('Ahora toca "2. Imprimir ticket de prueba".');
+  } catch (e) { log('✖ ' + (e.name === 'NotFoundError' ? 'No elegiste ninguna impresora.' : e.message)); }
+}
+
+// --------- ticket de prueba: 384 px de ancho, blanco y negro ---------
+function ticketPrueba() {
+  const W = 384, cv = document.createElement('canvas'); cv.width = W; cv.height = 330;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, cv.height); c.fillStyle = '#000';
+  c.textAlign = 'center';
+  c.font = 'bold 34px Arial'; c.fillText('SM CACAO', W / 2, 44);
+  c.font = '20px Arial'; c.fillText('Prueba de impresión directa', W / 2, 78);
+  c.font = '18px Arial'; c.fillText(new Date().toLocaleString('es-EC'), W / 2, 106);
+  c.lineWidth = 3; c.strokeRect(10, 122, W - 20, 70);
+  c.font = 'bold 30px Arial'; c.fillText('¡FUNCIONA!', W / 2, 168);
+  for (let i = 0; i < 8; i++) c.fillRect(20 + i * 44, 210, 22, 22 + i * 4);
+  c.font = '16px Arial'; c.fillText('Si ves este ticket, avísale a Claude', W / 2, 290);
+  return cv;
+}
+$('vista').src = ticketPrueba().toDataURL();
+
+// Convierte el dibujo a filas de puntos (1 = negro), 48 bytes por fila.
+function aFilas(cv) {
+  const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data, filas = [];
+  for (let y = 0; y < H; y++) {
+    const fila = new Uint8Array(W / 8);
+    for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (d[i] + d[i + 1] + d[i + 2] < 384) fila[x >> 3] |= 1 << (x & 7); } // bit 0 = punto de la izquierda
+    filas.push(fila);
+  }
+  return filas;
+}
+const invertirBits = b => { let r = 0; for (let i = 0; i < 8; i++) if (b & (1 << i)) r |= 1 << (7 - i); return r; };
+
+// --------- idioma "gatito" (0x51 0x78 …) ---------
+const CRC8 = (() => { const t = new Uint8Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff; t[i] = c; } return d => { let c = 0; for (const b of d) c = t[(c ^ b) & 0xff]; return c; }; })();
+const cmd = (op, datos) => { const d = Array.from(datos); return [0x51, 0x78, op, 0x00, d.length & 0xff, d.length >> 8, ...d, CRC8(d), 0xff]; };
+function bytesGatito(filas, oscuridad) {
+  const energia = [0, 0x1800, 0x2600, 0x3500, 0x4800, 0x6000][oscuridad];
+  const out = [];
+  out.push(...cmd(0xa3, [0x00]));                                   // estado
+  out.push(...cmd(0xa4, [0x33]));                                   // calidad
+  out.push(...cmd(0xa6, [0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44, 0x38, 0x2c])); // inicio de imagen
+  out.push(...cmd(0xaf, [energia & 0xff, energia >> 8]));          // energía (oscuridad)
+  out.push(...cmd(0xbe, [0x01]));                                   // modo imagen
+  out.push(...cmd(0xbd, [0x23]));                                   // velocidad
+  for (const f of filas) out.push(...cmd(0xa2, f));                 // filas de puntos
+  out.push(...cmd(0xa1, [0x60, 0x00]));                             // avanzar papel
+  out.push(...cmd(0xa6, [0xaa, 0x55, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x17])); // fin de imagen
+  out.push(...cmd(0xa1, [0x60, 0x00]));
+  return new Uint8Array(out);
+}
+// --------- idioma ESC/POS (GS v 0) ---------
+function bytesEscpos(filas, oscuridad) {
+  const anchoB = 48, alto = filas.length, out = [0x1b, 0x40];      // ESC @ (reiniciar)
+  out.push(0x1d, 0x76, 0x30, 0x00, anchoB & 0xff, anchoB >> 8, alto & 0xff, alto >> 8);
+  for (const f of filas) for (const b of f) out.push(invertirBits(b)); // en ESC/POS el bit alto es el de la izquierda
+  out.push(0x1b, 0x64, 0x04);                                       // avanzar 4 líneas
+  return new Uint8Array(out);
+}
+
+async function enviar(bytes) {
+  const trozo = 180, sinResp = caracteristica.properties.writeWithoutResponse;
+  for (let i = 0; i < bytes.length; i += trozo) {
+    const parte = bytes.slice(i, i + trozo);
+    if (sinResp) await caracteristica.writeValueWithoutResponse(parte); else await caracteristica.writeValueWithResponse(parte);
+    await esperar(sinResp ? 18 : 4);
+    if (i % (trozo * 20) === 0) log('  enviando… ' + Math.round(i / bytes.length * 100) + '%');
+  }
+}
+
+async function imprimirPrueba() {
+  if (!caracteristica) return;
+  $('btnImprimir').disabled = true;
+  try {
+    if (!dispositivo.gatt.connected) { await dispositivo.gatt.connect(); log('Reconectado.'); }
+    const filas = aFilas(ticketPrueba()), osc = Number($('osc').value);
+    const bytes = protocolo === 'gatito' ? bytesGatito(filas, osc) : bytesEscpos(filas, osc);
+    log('Imprimiendo (' + protocolo + ', ' + bytes.length + ' bytes)…');
+    await enviar(bytes);
+    log('✔ Enviado. ¿Salió el ticket "¡FUNCIONA!"? Copia este resultado y cuéntale a Claude qué pasó.');
+  } catch (e) { log('✖ Error al imprimir: ' + e.message); }
+  $('btnImprimir').disabled = false;
+}
+
+async function copiarLog() {
+  const t = $('log').textContent;
+  try { await navigator.clipboard.writeText(t); alert('Copiado. Pégalo en el chat con Claude.'); }
+  catch (e) { prompt('Copia este texto:', t); }
+}
+</script>
+</body>
+</html>
