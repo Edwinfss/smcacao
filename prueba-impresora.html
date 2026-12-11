@@ -508,33 +508,49 @@ function bytesWalkPrintIOS(cv) {
   out.push(0x0a, 0x0a, 0x0a);
   return new Uint8Array(out);
 }
+function textoError(e) {
+  if (e == null) return 'sin detalle';
+  if (typeof e === 'string') return e;
+  const t = [e.name, e.message, e.code].filter(x => x !== undefined && x !== '').join(': ');
+  return t || (() => { try { return JSON.stringify(e) } catch (x) { return String(e) } })();
+}
 async function imprimirComoWalkPrintIOS() {
   if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth. En iPhone abre esta página en la app Bluefy.'); return; }
   if (_ocupado) { log('Espera: todavía se está enviando.'); return; }
   _ocupado = true;
-  let errores = 0;
+  let errores = 0, paso = 'elegir impresora';
   try {
-    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'YHK' }], optionalServices: SERVICIOS }).catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS }));
+    if (!bleDev) {
+      try { bleDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'YHK' }], optionalServices: SERVICIOS }); }
+      catch (e1) { log('  (lista filtrada no disponible: ' + textoError(e1) + ') → mostrando todos'); bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS }); }
+    }
     log('W: impresora "' + (bleDev.name || '') + '"');
+    paso = 'conectar';
     const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    paso = 'buscar servicio';
     const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    paso = 'buscar canales';
     const cs = await s.getCharacteristics();
-    const c = cs.find(x => x.uuid.slice(9, 13) === '8841');
-    const aviso = cs.find(x => x.uuid.slice(9, 13) === '1e4d');
+    log('  canales: ' + cs.map(x => String(x.uuid).toLowerCase().slice(9, 13)).join(', '));
+    const c = cs.find(x => String(x.uuid).toLowerCase().slice(9, 13) === '8841');
+    const aviso = cs.find(x => String(x.uuid).toLowerCase().slice(9, 13) === '1e4d');
     if (!c) throw new Error('no encontré el canal 8841');
-    if (aviso && !aviso._escW) { try { await aviso.startNotifications(); aviso._escW = 1; aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); if (v.length === 1 && v[0] === 0x65) errores++; log('  ← impresora: "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '"'); }); } catch (e) {} }
+    paso = 'activar avisos';
+    if (aviso && !aviso._escW) { try { await aviso.startNotifications(); aviso._escW = 1; aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); if (v.length === 1 && v[0] === 0x65) errores++; log('  ← impresora: "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '"'); }); } catch (e) { log('  (avisos no disponibles: ' + textoError(e) + ')'); } }
+    const escribir = typeof c.writeValueWithResponse === 'function' ? v => c.writeValueWithResponse(v) : v => c.writeValue(v);
+    log('  modo de escritura: ' + (typeof c.writeValueWithResponse === 'function' ? 'con confirmación' : 'writeValue'));
     let trozo = 244;
     const mandar = async arr => {
       for (let i = 0; i < arr.length;) {
         const parte = arr.slice(i, i + trozo);
-        try { await c.writeValueWithResponse(parte); i += parte.length; }
-        catch (e) { const sig = { 244: 180, 180: 120, 120: 60, 60: 20 }[trozo]; if (!sig) throw e; trozo = sig; log('  pedazo más chico: ' + trozo + ' (' + e.message + ')'); await esperar(150); }
+        try { await escribir(parte); i += parte.length; }
+        catch (e) { const sig = { 244: 180, 180: 120, 120: 60, 60: 20 }[trozo]; if (!sig) throw e; trozo = sig; log('  pedazo más chico: ' + trozo + ' (' + textoError(e) + ')'); await esperar(150); }
       }
     };
-    // 1) saludo igual que WalkPrint
+    paso = 'saludo';
     await mandar(new Uint8Array([0x1e, 0x47, 0x03])); await esperar(450);
     await mandar(new Uint8Array([0x1d, 0x67, 0x53])); await esperar(450);
-    // 2) el ticket, línea por línea
+    paso = 'enviar ticket';
     const bytes = bytesWalkPrintIOS(ticketPrueba());
     log('W: enviando ' + bytes.length + ' bytes (tarda ~' + Math.round(bytes.length / 2300) + ' s)…');
     const t0 = Date.now();
@@ -543,7 +559,7 @@ async function imprimirComoWalkPrintIOS() {
       log('  ' + Math.min(100, Math.round((i + 244 * 20) / bytes.length * 100)) + '%');
     }
     log('✔ W enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s' + (errores ? ' · la impresora dijo "e" ' + errores + ' vez/veces' : '') + '. ¿Salió el ticket bien?');
-  } catch (e) { log('✖ W: ' + e.name + ': ' + e.message); try { if (bleDev && !bleDev.gatt.connected) bleDev = null; } catch (x) {} }
+  } catch (e) { log('✖ W (paso: ' + paso + '): ' + textoError(e)); try { if (bleDev && !bleDev.gatt.connected) bleDev = null; } catch (x) {} }
   _ocupado = false;
 }
 
