@@ -42,6 +42,14 @@
     2. Cierra WalkPrint.<br>3. Toca el botón verde y elige <b>YHK-D0CC</b>.</p>
     <button onclick="imprimirClasico()" style="background:#1B5E20">Imprimir por Bluetooth clásico</button>
   </div>
+  <div class="card" style="border:2px solid #2B1A12">
+    <b>🍏 Prueba para iPhone: Bluetooth BLE en pedazos pequeños</b>
+    <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
+    Antes: cierra WalkPrint.</p>
+    <button onclick="imprimirBLE(20)">H1. BLE · pedazos de 20 (más seguro)</button>
+    <button class="sec" onclick="imprimirBLE(100)">H2. BLE · pedazos de 100</button>
+    <button class="sec" onclick="imprimirBLE(20, true)">H3. BLE · pedazos de 20 con confirmación (lento)</button>
+  </div>
   <p style="font-size:13px;color:#7A6A5C">Las pruebas de abajo usan Bluetooth BLE (ya probadas, salen puntitos).</p>
   <button id="btnBuscar" onclick="buscar()">1. Buscar mi impresora</button>
   <label for="osc">Oscuridad de la impresión</label>
@@ -82,7 +90,7 @@
 // ---------------------------------------------------------------------------
 const SERVICIOS = [0xae30, 0xff00, 0x18f0, 0xaf30, 0xfee7, 0xffe0,
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ff00-0000-1000-8000-00805f9b34fb'];
-let dispositivo = null, caracteristica = null, protocolo = null, escribibles = [];
+let dispositivo = null, caracteristica = null, protocolo = null, escribibles = [], _ocupado = false;
 const $ = id => document.getElementById(id);
 const log = m => { const el = $('log'); if (el.dataset.limpio !== '1') { el.textContent = ''; el.dataset.limpio = '1'; } el.textContent += m + '\n'; el.scrollTop = 1e9; };
 const esperar = ms => new Promise(r => setTimeout(r, ms));
@@ -209,7 +217,6 @@ function ticketChico() {
   c.lineWidth = 4; c.strokeRect(6, 6, W - 12, 108); c.font = 'bold 36px Arial'; c.fillText('¡FUNCIONA!', W / 2, 58);
   c.font = '20px Arial'; c.fillText('Modo ' + (window._modo || ''), W / 2, 92); return cv;
 }
-let _ocupado = false;
 async function probarModo(modo) {
   if (!caracteristica) return;
   if (_ocupado) { log('Espera: todavía se está enviando la prueba anterior.'); return; }
@@ -312,6 +319,43 @@ async function imprimirClasico() {
     log('✖ ' + (e.name === 'NotFoundError' ? 'No elegiste ninguna impresora (o no está emparejada en Ajustes → Bluetooth).' : e.name + ': ' + e.message));
     try { if (puertoSerie && puertoSerie.readable === null && puertoSerie.writable === null) puertoSerie = null; } catch (x) {}
   }
+}
+
+// ---------- BLE con los mismos comandos de WalkPrint, en pedazos pequeños ----------
+let bleDev = null, bleChars = null;
+async function conectarBLE() {
+  if (bleDev && bleDev.gatt.connected && bleChars) return bleChars;
+  if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'YHK' }], optionalServices: SERVICIOS }).catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS }));
+  log('BLE: "' + (bleDev.name || '') + '"');
+  const gatt = await bleDev.gatt.connect();
+  const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+  const cs = await s.getCharacteristics();
+  bleChars = { rapido: cs.find(c => c.uuid.startsWith('49535343-8841')), conf: cs.find(c => c.uuid.startsWith('49535343-aca3')) || cs.find(c => c.properties.write), aviso: cs.find(c => c.uuid.startsWith('49535343-1e4d')) };
+  if (bleChars.aviso && bleChars.aviso.properties.notify) {
+    try { await bleChars.aviso.startNotifications(); bleChars.aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); log('  ← impresora: ' + Array.from(v).map(b => b.toString(16).padStart(2, '0')).join(' ') + ' "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '"'); }); } catch (e) {}
+  }
+  log('BLE conectado ✔');
+  return bleChars;
+}
+async function imprimirBLE(trozo, conConfirmacion) {
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth. En iPhone usa la app Bluefy.'); return; }
+  if (_ocupado) { log('Espera: todavía se está enviando.'); return; }
+  _ocupado = true;
+  try {
+    const ch = await conectarBLE();
+    const c = conConfirmacion || !ch.rapido ? ch.conf : ch.rapido;
+    const bytes = bytesWalkPrint(ticketPrueba(), Number($('osc').value));
+    log('BLE: enviando ' + bytes.length + ' bytes en pedazos de ' + trozo + (conConfirmacion ? ' con confirmación' : '') + '…');
+    const t0 = Date.now();
+    for (let i = 0; i < bytes.length; i += trozo) {
+      const parte = bytes.slice(i, i + trozo);
+      if (c.properties.writeWithoutResponse && !conConfirmacion) { await c.writeValueWithoutResponse(parte); await esperar(trozo <= 20 ? 8 : 30); }
+      else await c.writeValueWithResponse(parte);
+      if (i % (trozo * 150) === 0) log('  ' + Math.round(i / bytes.length * 100) + '%');
+    }
+    log('✔ BLE enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket bien?');
+  } catch (e) { log('✖ BLE: ' + e.name + ': ' + e.message); bleChars = null; }
+  _ocupado = false;
 }
 
 async function copiarLog() {
