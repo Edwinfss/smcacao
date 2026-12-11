@@ -43,6 +43,7 @@
   <div class="card" id="modos" style="display:none">
     <b>¿No salió nada o salió raro? Prueba estas formas, una por una:</b>
     <p style="margin:6px 0 8px;font-size:14px">Después de cada una, espera unos segundos y mira si salió papel. Anota cuál funcionó.</p>
+    <button onclick="probarModo('yhk')" style="background:#1B5E20">F. Modo YHK (el más probable para tu impresora)</button>
     <button class="sec" onclick="probarModo('texto')">A. Solo texto (lo más simple)</button>
     <button class="sec" onclick="probarModo('escpos_bandas')">B. Imagen en partes pequeñas</button>
     <button class="sec" onclick="probarModo('phomemo')">C. Imagen modo "Phomemo"</button>
@@ -173,7 +174,7 @@ async function enviar(bytes, lento) {
   for (let i = 0; i < bytes.length; i += trozo) {
     const parte = bytes.slice(i, i + trozo);
     if (sinResp) await caracteristica.writeValueWithoutResponse(parte); else await caracteristica.writeValueWithResponse(parte);
-    await esperar(lento ? 45 : (sinResp ? 18 : 4));
+    await esperar(lento ? 50 : (sinResp ? 18 : 4));
     if (i % (trozo * 20) === 0) log('  enviando… ' + Math.round(i / bytes.length * 100) + '%');
   }
 }
@@ -198,12 +199,29 @@ function ticketChico() {
   c.lineWidth = 4; c.strokeRect(6, 6, W - 12, 108); c.font = 'bold 36px Arial'; c.fillText('¡FUNCIONA!', W / 2, 58);
   c.font = '20px Arial'; c.fillText('Modo ' + (window._modo || ''), W / 2, 92); return cv;
 }
+let _ocupado = false;
 async function probarModo(modo) {
   if (!caracteristica) return;
-  window._modo = { texto: 'A', escpos_bandas: 'B', phomemo: 'C', gatito: 'D', escpos_lento: 'E' }[modo];
+  if (_ocupado) { log('Espera: todavía se está enviando la prueba anterior.'); return; }
+  _ocupado = true; document.querySelectorAll('#modos button').forEach(b => b.disabled = true);
+  window._modo = { texto: 'A', escpos_bandas: 'B', phomemo: 'C', gatito: 'D', escpos_lento: 'E', yhk: 'F' }[modo];
   try {
     if (!dispositivo.gatt.connected) { await dispositivo.gatt.connect(); log('Reconectado.'); }
     const filas = aFilas(ticketChico()), osc = Number($('osc').value); let bytes = [];
+    if (modo === 'yhk') {
+      // Impresoras YHK / ISSC: ESC @, esperar, densidad, imagen GS v 0 girada 180°, trozos de 100 bytes cada 50 ms.
+      const dens = [0, 0x02, 0x04, 0x06, 0x08, 0x0a][osc];
+      await enviar(new Uint8Array([0x1b, 0x40]), true); log('  reiniciada, esperando 1 s…'); await esperar(1000);
+      await enviar(new Uint8Array([0x1d, 0x49, 0xf0, dens]), true); await esperar(300);
+      const girado = filas.slice().reverse().map(f => { const r = new Uint8Array(48); for (let x = 0; x < 384; x++) { if (f[x >> 3] & (1 << (x & 7))) { const nx = 383 - x; r[nx >> 3] |= 1 << (nx & 7); } } return r; });
+      const img = [0x1d, 0x76, 0x30, 0x00, 48, 0, girado.length & 0xff, girado.length >> 8];
+      girado.forEach(f => f.forEach(b => img.push(invertirBits(b))));
+      log('Modo F: enviando imagen ' + img.length + ' bytes…');
+      await enviar(new Uint8Array(img), true); await esperar(1000);
+      await enviar(new Uint8Array([0x0a, 0x0a, 0x0a]), true);
+      log('✔ Modo F enviado. ¿Salió papel? (si salió al revés, también avísame)');
+      return;
+    }
     if (modo === 'texto') {
       const t = '\n  SM CACAO\n  PRUEBA MODO A\n  FUNCIONA\n\n\n\n';
       bytes = [0x1b, 0x40, ...Array.from(t).map(ch => ch.charCodeAt(0) & 0x7f), 0x1b, 0x64, 0x03];
@@ -229,6 +247,7 @@ async function probarModo(modo) {
     await enviar(new Uint8Array(bytes), modo === 'escpos_lento' || modo === 'phomemo');
     log('✔ Modo ' + window._modo + ' enviado. ¿Salió papel?');
   } catch (e) { log('✖ Modo ' + window._modo + ': ' + e.message); }
+  finally { _ocupado = false; document.querySelectorAll('#modos button').forEach(b => b.disabled = false); }
 }
 
 async function copiarLog() {
