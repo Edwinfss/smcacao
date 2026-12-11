@@ -40,6 +40,17 @@
   <label for="osc">Oscuridad de la impresión</label>
   <input type="range" id="osc" min="1" max="5" value="3">
   <button id="btnImprimir" onclick="imprimirPrueba()" disabled>2. Imprimir ticket de prueba</button>
+  <div class="card" id="modos" style="display:none">
+    <b>¿No salió nada o salió raro? Prueba estas formas, una por una:</b>
+    <p style="margin:6px 0 8px;font-size:14px">Después de cada una, espera unos segundos y mira si salió papel. Anota cuál funcionó.</p>
+    <button class="sec" onclick="probarModo('texto')">A. Solo texto (lo más simple)</button>
+    <button class="sec" onclick="probarModo('escpos_bandas')">B. Imagen en partes pequeñas</button>
+    <button class="sec" onclick="probarModo('phomemo')">C. Imagen modo "Phomemo"</button>
+    <button class="sec" onclick="probarModo('gatito')">D. Imagen modo "gatito" (51 78)</button>
+    <button class="sec" onclick="probarModo('escpos_lento')">E. Imagen normal, más lento</button>
+    <label for="canal">Canal para mandar los datos</label>
+    <select id="canal" style="width:100%;font-size:16px;padding:10px;border-radius:10px"></select>
+  </div>
   <button class="sec" onclick="copiarLog()">Copiar el resultado para mandárselo a Claude</button>
 
   <div class="card">
@@ -61,7 +72,7 @@
 // ---------------------------------------------------------------------------
 const SERVICIOS = [0xae30, 0xff00, 0x18f0, 0xaf30, 0xfee7, 0xffe0,
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ff00-0000-1000-8000-00805f9b34fb'];
-let dispositivo = null, caracteristica = null, protocolo = null;
+let dispositivo = null, caracteristica = null, protocolo = null, escribibles = [];
 const $ = id => document.getElementById(id);
 const log = m => { const el = $('log'); if (el.dataset.limpio !== '1') { el.textContent = ''; el.dataset.limpio = '1'; } el.textContent += m + '\n'; el.scrollTop = 1e9; };
 const esperar = ms => new Promise(r => setTimeout(r, ms));
@@ -80,12 +91,13 @@ async function buscar() {
     log('Conectado ✔');
     const servicios = await gatt.getPrimaryServices();
     log('Servicios encontrados: ' + servicios.map(s => s.uuid.slice(4, 8)).join(', '));
-    caracteristica = null; protocolo = null;
+    caracteristica = null; protocolo = null; escribibles = [];
     for (const s of servicios) {
       const corto = s.uuid.slice(4, 8);
       let chars = [];
       try { chars = await s.getCharacteristics(); } catch (e) {}
       log('  servicio ' + corto + ': ' + chars.map(c => c.uuid.slice(4, 8) + (c.properties.writeWithoutResponse ? '(w)' : c.properties.write ? '(W)' : '') + (c.properties.notify ? '(n)' : '')).join(' '));
+      chars.filter(c => c.properties.writeWithoutResponse || c.properties.write).forEach(c => { escribibles.push(c); log('    escribible: ' + c.uuid + (c.properties.writeWithoutResponse ? ' (sin respuesta)' : ' (con respuesta)')); });
       const escribible = chars.find(c => c.properties.writeWithoutResponse || c.properties.write);
       if (!escribible) continue;
       if (corto === 'ae30') { protocolo = 'gatito'; caracteristica = chars.find(c => c.uuid.slice(4, 8) === 'ae01') || escribible; break; }
@@ -94,6 +106,9 @@ async function buscar() {
     if (!caracteristica) { log('✖ No encontré cómo mandarle datos. Copia este resultado y mándaselo a Claude.'); return; }
     log('Idioma que voy a usar: ' + (protocolo === 'gatito' ? 'impresora tipo gatito (AE30)' : 'ESC/POS') + ' · canal ' + caracteristica.uuid.slice(4, 8));
     $('btnImprimir').disabled = false;
+    $('modos').style.display = 'block';
+    $('canal').innerHTML = escribibles.map((c, i) => `<option value="${i}" ${c === caracteristica ? 'selected' : ''}>${i + 1}) ${c.uuid.slice(0, 8)}…${c.uuid.slice(-4)} ${c.properties.writeWithoutResponse ? '(rápido)' : '(con respuesta)'}</option>`).join('');
+    $('canal').onchange = () => { caracteristica = escribibles[Number($('canal').value)]; log('Canal elegido: ' + caracteristica.uuid); };
     log('Ahora toca "2. Imprimir ticket de prueba".');
   } catch (e) { log('✖ ' + (e.name === 'NotFoundError' ? 'No elegiste ninguna impresora.' : e.message)); }
 }
@@ -153,12 +168,12 @@ function bytesEscpos(filas, oscuridad) {
   return new Uint8Array(out);
 }
 
-async function enviar(bytes) {
-  const trozo = 180, sinResp = caracteristica.properties.writeWithoutResponse;
+async function enviar(bytes, lento) {
+  const trozo = lento ? 100 : 180, sinResp = caracteristica.properties.writeWithoutResponse;
   for (let i = 0; i < bytes.length; i += trozo) {
     const parte = bytes.slice(i, i + trozo);
     if (sinResp) await caracteristica.writeValueWithoutResponse(parte); else await caracteristica.writeValueWithResponse(parte);
-    await esperar(sinResp ? 18 : 4);
+    await esperar(lento ? 45 : (sinResp ? 18 : 4));
     if (i % (trozo * 20) === 0) log('  enviando… ' + Math.round(i / bytes.length * 100) + '%');
   }
 }
@@ -175,6 +190,45 @@ async function imprimirPrueba() {
     log('✔ Enviado. ¿Salió el ticket "¡FUNCIONA!"? Copia este resultado y cuéntale a Claude qué pasó.');
   } catch (e) { log('✖ Error al imprimir: ' + e.message); }
   $('btnImprimir').disabled = false;
+}
+
+function ticketChico() {
+  const W = 384, cv = document.createElement('canvas'); cv.width = W; cv.height = 120;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, 120); c.fillStyle = '#000'; c.textAlign = 'center';
+  c.lineWidth = 4; c.strokeRect(6, 6, W - 12, 108); c.font = 'bold 36px Arial'; c.fillText('¡FUNCIONA!', W / 2, 58);
+  c.font = '20px Arial'; c.fillText('Modo ' + (window._modo || ''), W / 2, 92); return cv;
+}
+async function probarModo(modo) {
+  if (!caracteristica) return;
+  window._modo = { texto: 'A', escpos_bandas: 'B', phomemo: 'C', gatito: 'D', escpos_lento: 'E' }[modo];
+  try {
+    if (!dispositivo.gatt.connected) { await dispositivo.gatt.connect(); log('Reconectado.'); }
+    const filas = aFilas(ticketChico()), osc = Number($('osc').value); let bytes = [];
+    if (modo === 'texto') {
+      const t = '\n  SM CACAO\n  PRUEBA MODO A\n  FUNCIONA\n\n\n\n';
+      bytes = [0x1b, 0x40, ...Array.from(t).map(ch => ch.charCodeAt(0) & 0x7f), 0x1b, 0x64, 0x03];
+    } else if (modo === 'escpos_bandas') {
+      bytes = [0x1b, 0x40];
+      for (let y = 0; y < filas.length; y += 24) {
+        const bloque = filas.slice(y, y + 24);
+        bytes.push(0x1d, 0x76, 0x30, 0x00, 48, 0, bloque.length, 0);
+        bloque.forEach(f => f.forEach(b => bytes.push(invertirBits(b))));
+      }
+      bytes.push(0x1b, 0x64, 0x04);
+    } else if (modo === 'phomemo') {
+      bytes = [0x1b, 0x40, 0x1f, 0x11, 0x02, 0x04, 0x1b, 0x4e, 0x0d, [0, 1, 2, 3, 4, 5][osc] , 0x1b, 0x4e, 0x04, 0x01];
+      bytes.push(0x1d, 0x76, 0x30, 0x00, 48, 0, filas.length & 0xff, filas.length >> 8);
+      filas.forEach(f => f.forEach(b => bytes.push(invertirBits(b))));
+      bytes.push(0x1b, 0x64, 0x02, 0x1b, 0x64, 0x02, 0x1f, 0x11, 0x08, 0x1f, 0x11, 0x0e, 0x1f, 0x11, 0x07, 0x1f, 0x11, 0x09);
+    } else if (modo === 'gatito') {
+      bytes = Array.from(bytesGatito(filas, osc));
+    } else if (modo === 'escpos_lento') {
+      bytes = Array.from(bytesEscpos(filas, osc));
+    }
+    log('Modo ' + window._modo + ': enviando ' + bytes.length + ' bytes por ' + caracteristica.uuid.slice(0, 8) + '…');
+    await enviar(new Uint8Array(bytes), modo === 'escpos_lento' || modo === 'phomemo');
+    log('✔ Modo ' + window._modo + ' enviado. ¿Salió papel?');
+  } catch (e) { log('✖ Modo ' + window._modo + ': ' + e.message); }
 }
 
 async function copiarLog() {
