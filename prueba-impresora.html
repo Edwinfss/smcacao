@@ -47,6 +47,9 @@
     <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
     Antes: cierra WalkPrint.</p>
     <button onclick="diagnosticoBLE()" style="background:#5C3A21">🔎 Diagnóstico BLE (preguntarle a la impresora)</button>
+    <button onclick="imprimirBLE2('6daa', 20, true)" style="background:#1B5E20">H4. Canal 6daa · con confirmación · pedazos de 20</button>
+    <button onclick="imprimirBLE2('6daa', 180, true)" style="background:#1B5E20">H5. Canal 6daa · con confirmación · pedazos de 180</button>
+    <button onclick="imprimirBLE2('8841', 20, false, 40)" style="background:#1B5E20">H6. Canal 8841 · sin confirmación · lento</button>
     <button onclick="imprimirBLE(20)">H1. BLE · pedazos de 20 (más seguro)</button>
     <button class="sec" onclick="imprimirBLE(100)">H2. BLE · pedazos de 100</button>
     <button class="sec" onclick="imprimirBLE(20, true)">H3. BLE · pedazos de 20 con confirmación (lento)</button>
@@ -356,6 +359,36 @@ async function imprimirBLE(trozo, conConfirmacion) {
     }
     log('✔ BLE enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket bien?');
   } catch (e) { log('✖ BLE: ' + e.name + ': ' + e.message); bleChars = null; }
+  _ocupado = false;
+}
+
+async function imprimirBLE2(canal, trozo, conConf, pausa) {
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth. En iPhone usa la app Bluefy.'); return; }
+  if (_ocupado) { log('Espera: todavía se está enviando.'); return; }
+  _ocupado = true;
+  try {
+    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+    const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    const cs = await s.getCharacteristics();
+    const c = cs.find(x => x.uuid.slice(9, 13) === canal);
+    if (!c) { log('✖ No encontré el canal ' + canal); _ocupado = false; return; }
+    const aviso = cs.find(x => x.uuid.slice(9, 13) === '1e4d');
+    if (aviso && !aviso._esc) { try { await aviso.startNotifications(); aviso._esc = 1; aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); log('  ← impresora: [' + Array.from(v).map(b => b.toString(16).padStart(2, '0')).join(' ') + '] "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '"'); }); } catch (e) {} }
+    const bytes = bytesWalkPrint(ticketPrueba(), Number($('osc').value));
+    log('BLE ' + canal + ': enviando ' + bytes.length + ' bytes, pedazos de ' + trozo + (conConf ? ', con confirmación' : ', sin confirmación') + '…');
+    const t0 = Date.now();
+    // primero los comandos de inicio, solos, y una pausa (como WalkPrint)
+    const ini = bytes.slice(0, 6), resto = bytes.slice(6);
+    if (conConf) await c.writeValueWithResponse(ini); else await c.writeValueWithoutResponse(ini);
+    await esperar(300);
+    for (let i = 0; i < resto.length; i += trozo) {
+      const parte = resto.slice(i, i + trozo);
+      if (conConf) await c.writeValueWithResponse(parte); else { await c.writeValueWithoutResponse(parte); await esperar(pausa || 20); }
+      if (i % (trozo * 120) === 0) log('  ' + Math.round(i / resto.length * 100) + '%');
+    }
+    log('✔ BLE ' + canal + ' enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket?');
+  } catch (e) { log('✖ BLE ' + canal + ': ' + e.name + ': ' + e.message); }
   _ocupado = false;
 }
 
