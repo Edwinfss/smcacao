@@ -47,7 +47,10 @@
     <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
     Antes: cierra WalkPrint.</p>
     <button onclick="diagnosticoBLE()" style="background:#5C3A21">🔎 Diagnóstico BLE (preguntarle a la impresora)</button>
-    <button onclick="imprimirBLErapido(64, 700)" style="background:#1B5E20">H12. Franjas de 64 líneas, envío rápido</button>
+    <button onclick="imprimirBLElineas(0)" style="background:#1B5E20">H15. Línea por línea</button>
+    <button onclick="imprimirBLElineas(1)" style="background:#1B5E20">H16. Línea por línea + avanzar 1 punto</button>
+    <button onclick="imprimirBLElineas(-1)" style="background:#1B5E20">H17. Texto de prueba (sin imagen)</button>
+    <button onclick="imprimirBLErapido(64, 700)" class="sec">H12. Franjas de 64 líneas, envío rápido</button>
     <button onclick="imprimirBLErapido(32, 400)" style="background:#1B5E20">H13. Franjas de 32 líneas, envío rápido</button>
     <button onclick="imprimirBLErapido(80, 900, 2)" style="background:#1B5E20">H14. Franjas de 80 líneas, envío rápido, más pausa</button>
     <button onclick="imprimirBLEfranjas(24, 250)" class="sec">H10. En franjas de 24 líneas (lento)</button>
@@ -484,6 +487,42 @@ async function imprimirBLErapido(lineas, pausa, extra) {
     await mandar(new Uint8Array([0x0a, 0x0a, 0x0a, 0x0a]));
     log('✔ Enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s' + (errores ? ' · la impresora dijo "e" ' + errores + ' vez/veces' : ' · sin avisos de error') + '. ¿Salió bien?');
   } catch (e) { log('✖ Rápido: ' + e.name + ': ' + e.message); }
+  _ocupado = false;
+}
+
+async function imprimirBLElineas(avance) {
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth.'); return; }
+  if (_ocupado) { log('Espera: todavía se está enviando.'); return; }
+  _ocupado = true;
+  try {
+    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+    const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    const cs = await s.getCharacteristics();
+    const c = cs.find(x => x.uuid.slice(9, 13) === '8841');
+    const aviso = cs.find(x => x.uuid.slice(9, 13) === '1e4d');
+    if (aviso && !aviso._esc4) { try { await aviso.startNotifications(); aviso._esc4 = 1; aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); log('  ← impresora: [' + Array.from(v).map(b => b.toString(16).padStart(2, '0')).join(' ') + ']'); }); } catch (e) {} }
+    let trozo = window._trozoBLE || 240;
+    const mandar = async arr => { for (let i = 0; i < arr.length; i += trozo) { await c.writeValueWithoutResponse(arr.slice(i, i + trozo)); await esperar(2); } };
+    const t0 = Date.now();
+    await mandar(new Uint8Array([0x1b, 0x40])); await esperar(200);
+    if (avance < 0) {
+      // H17: solo texto: si esto sale bien proporcionado, el avance de papel funciona y el problema es la imagen
+      const t = 'SM CACAO\nPRUEBA H17\nLINEA 3\nLINEA 4\nLINEA 5\n\n\n\n';
+      await mandar(new Uint8Array(Array.from(t).map(ch => ch.charCodeAt(0))));
+      log('✔ H17 (texto) enviado. ¿Salieron 5 líneas de texto bien separadas?');
+      _ocupado = false; return;
+    }
+    const filas = aFilas(ticketPrueba()).map(f => Array.from(f).map(invertirBits));
+    let lote = [];
+    for (let y = 0; y < filas.length; y++) {
+      lote.push(0x1d, 0x76, 0x30, 0x00, 48, 0, 1, 0, ...filas[y]);
+      if (avance > 0) lote.push(0x1b, 0x4a, avance);
+      if (lote.length >= 2800 || y === filas.length - 1) { await mandar(new Uint8Array(lote)); lote = []; await esperar(450); }
+    }
+    await mandar(new Uint8Array([0x0a, 0x0a, 0x0a, 0x0a]));
+    log('✔ Línea por línea' + (avance ? ' + avance ' + avance : '') + ' enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió bien proporcionado?');
+  } catch (e) { log('✖ Línea por línea: ' + e.name + ': ' + e.message); }
   _ocupado = false;
 }
 
