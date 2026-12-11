@@ -2,7 +2,7 @@
    - La página se pide primero a internet (para recibir actualizaciones) y, si no hay señal, se usa la guardada.
    - Los archivos de la app (librería, íconos) se sirven desde el celular.
    - Las consultas a la base de datos (Supabase) NUNCA se guardan: siempre van por internet. */
-const CACHE = 'smnotas-v22';
+const CACHE = 'smnotas-v23';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './supabase.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './favicon-32.png'];
 
 self.addEventListener('install', e => {
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;   // base de datos: siempre por internet
   if (e.request.mode === 'navigate') {
     e.respondWith(
-      fetch(e.request)
+      fetch(new Request(e.request.url, { cache: 'no-store' }))
         .then(r => { const copia = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copia)); return r; })
         .catch(() => caches.match('./index.html'))
     );

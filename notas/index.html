@@ -1413,6 +1413,25 @@ $('p-nota').addEventListener('focusout', () => setTimeout(() => {
 
 /* ---------- arranque ---------- */
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// Actualización automática: si hay una versión nueva publicada, se recarga sola (nunca en medio de una nota;
+// el borrador queda guardado de todas formas). Sirve también en Bluefy, que deja la pestaña abierta por días.
+const VERSION_NOTAS = 23;
+async function buscarActualizacion() {
+  try {
+    if ($('p-nota') && !$('p-nota').classList.contains('oculto')) return;   // escribiendo una nota: no interrumpir
+    if (typeof _imprimiendo !== 'undefined' && _imprimiendo) return;
+    const r = await fetch('./index.html?chk=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = /const VERSION_NOTAS = (\d+);/.exec(await r.text());
+    if (m && Number(m[1]) > VERSION_NOTAS) {
+      if (navigator.serviceWorker) { try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {} }
+      location.reload();
+    }
+  } catch (e) {}
+}
+window.addEventListener('load', () => setTimeout(buscarActualizacion, 1500));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') buscarActualizacion(); });
+setInterval(buscarActualizacion, 10 * 60 * 1000);
 iniciar().catch(() => mostrar('p-login'));
 </script>
 </body>
