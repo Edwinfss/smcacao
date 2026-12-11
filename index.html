@@ -1065,7 +1065,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v69</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v70</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -4420,10 +4420,10 @@ async function guardarUsuarioAdmin(id){
 
         // ===================== IMPRESIÓN DIRECTA POR BLUETOOTH (impresoras térmicas de 58 mm) =====================
         // Bluetooth clásico (puerto serie), igual que WalkPrint: 1D 49 F0 (oscuridad), ESC @, imagen GS v 0 y avances.
-        // Funciona en Chrome de Android (versión 138 o más nueva) y en Chrome de computadora. En iPhone no se puede.
+        // Android/PC: Chrome (Web Serial). iPhone: app Bluefy (Bluetooth BLE, ver imprimirBLEDirecto).
         const SPP_UUID = '00001101-0000-1000-8000-00805f9b34fb';
         let _puertoImp = null, _imprimiendo = false;
-        const puedeImprimirDirecto = () => 'serial' in navigator;
+        const puedeImprimirDirecto = () => ('serial' in navigator) || !!navigator.bluetooth;
         function bytesTicketDirecto(cv) {
             const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data, anchoB = Math.ceil(W / 8);
             const out = [0x1d, 0x49, 0xf0, 0x32, 0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, anchoB & 0xff, anchoB >> 8, H & 0xff, H >> 8];
@@ -4444,10 +4444,65 @@ async function guardarUsuarioAdmin(id){
             _puertoImp = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP_UUID], filters: [{ bluetoothServiceClassId: SPP_UUID }] });
             return _puertoImp;
         }
+        // iPhone (app Bluefy) y otros sin puerto serie: Bluetooth BLE, copiado del registro de WalkPrint en iPhone.
+        // Cada línea de la imagen va como su propio GS v 0 de 1 línea, densidad 0x14, escritura CON confirmación en pedazos de 244.
+        const ISSC_UUID = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
+        let _bleImp = null, _bleCanal = null;
+        function bytesTicketBLE(cv) {
+            const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data, anchoB = Math.ceil(W / 8);
+            const out = [0x1b, 0x40, 0x1d, 0x49, 0xf0, 0x14];
+            for (let y = 0; y < H; y++) {
+                out.push(0x1d, 0x76, 0x30, 0x00, anchoB & 0xff, anchoB >> 8, 0x01, 0x00);
+                for (let xb = 0; xb < anchoB; xb++) {
+                    let b = 0;
+                    for (let k = 0; k < 8; k++) { const x = xb * 8 + k; if (x < W) { const i = (y * W + x) * 4; if (d[i] + d[i + 1] + d[i + 2] < 384) b |= 0x80 >> k; } }
+                    out.push(b);
+                }
+            }
+            out.push(0x0a, 0x0a, 0x0a);
+            return new Uint8Array(out);
+        }
+        async function canalBLE(elegirOtra) {
+            if (elegirOtra) { try { if (_bleImp && _bleImp.gatt.connected) _bleImp.gatt.disconnect(); } catch (e) {} _bleImp = null; _bleCanal = null; }
+            if (!_bleImp) {
+                const formas = [{ filters: [{ namePrefix: 'YHK' }], optionalServices: [ISSC_UUID] }, { filters: [{ services: [ISSC_UUID] }] }, { acceptAllDevices: true, optionalServices: [ISSC_UUID] }];
+                for (const f of formas) { try { _bleImp = await navigator.bluetooth.requestDevice(f); break; } catch (e) {} }
+                if (!_bleImp) throw new Error('no elegiste la impresora');
+                _bleCanal = null;
+            }
+            if (_bleCanal && _bleImp.gatt.connected) return _bleCanal;
+            const gatt = _bleImp.gatt.connected ? _bleImp.gatt : await _bleImp.gatt.connect();
+            const srv = await gatt.getPrimaryService(ISSC_UUID);
+            const cs = await srv.getCharacteristics();
+            _bleCanal = cs.find(x => String(x.uuid).toLowerCase().slice(9, 13) === '8841');
+            if (!_bleCanal) throw new Error('esta impresora no es compatible');
+            return _bleCanal;
+        }
+        async function imprimirBLEDirecto(cv, elegirOtra) {
+            const c = await canalBLE(elegirOtra);
+            const escribir = typeof c.writeValueWithResponse === 'function' ? v => c.writeValueWithResponse(v) : v => c.writeValue(v);
+            let trozo = 244;
+            const mandar = async arr => {
+                for (let i = 0; i < arr.length;) {
+                    const parte = arr.slice(i, i + trozo);
+                    try { await escribir(parte); i += parte.length; }
+                    catch (e) { const sig = { 244: 180, 180: 120, 120: 60, 60: 20 }[trozo]; if (!sig) throw e; trozo = sig; await new Promise(r => setTimeout(r, 150)); }
+                }
+            };
+            await mandar(new Uint8Array([0x1e, 0x47, 0x03])); await new Promise(r => setTimeout(r, 400));
+            await mandar(new Uint8Array([0x1d, 0x67, 0x53])); await new Promise(r => setTimeout(r, 400));
+            const bytes = bytesTicketBLE(cv);
+            mostrarToast('🖨️ Imprimiendo… tarda unos ' + Math.max(10, Math.round(bytes.length / 2200)) + ' segundos, no cierres la app.');
+            await mandar(bytes);
+        }
         async function imprimirCanvasDirecto(cv, elegirOtra) {
-            if (!puedeImprimirDirecto()) { mostrarToast('Este navegador no puede imprimir directo. En Android usa Chrome actualizado; en iPhone usa "Imprimir con impresora gatito (imagen)".', 'error'); return false; }
+            if (!puedeImprimirDirecto()) { mostrarToast('Este navegador no puede imprimir directo. En Android usa Chrome actualizado; en iPhone abre la app en Bluefy.', 'error'); return false; }
             if (_imprimiendo) return false;
             _imprimiendo = true;
+            if (!('serial' in navigator)) {
+                try { await imprimirBLEDirecto(cv, elegirOtra); mostrarToast('🖨️ Ticket impreso.'); _imprimiendo = false; return true; }
+                catch (e) { _bleCanal = null; mostrarToast('No se pudo imprimir: ' + ((e && (e.message || e.name)) || e) + '. Revisa que la impresora esté prendida y que WalkPrint esté cerrada.', 'error'); _imprimiendo = false; return false; }
+            }
             const bytes = bytesTicketDirecto(cv);
             for (let intento = 0; intento < 2; intento++) {
                 try {
@@ -7091,7 +7146,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 69;
+  const VERSION_APP = 70;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
