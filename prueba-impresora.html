@@ -47,7 +47,9 @@
     <p style="margin:6px 0 8px;font-size:14px">Pruébalo primero en el <b>Android</b> (Chrome). Si funciona, después en el <b>iPhone</b> con la app <b>Bluefy</b> (App Store).<br>
     Antes: cierra WalkPrint.</p>
     <button onclick="diagnosticoBLE()" style="background:#5C3A21">🔎 Diagnóstico BLE (preguntarle a la impresora)</button>
-    <button onclick="imprimirBLE2('8841', 20, true)" style="background:#1B5E20">H9. Canal 8841 · con confirmación (el más prometedor)</button>
+    <button onclick="imprimirBLEfranjas(24, 250)" style="background:#1B5E20">H10. En franjas de 24 líneas (el más prometedor)</button>
+    <button onclick="imprimirBLEfranjas(8, 120)" style="background:#1B5E20">H11. En franjas de 8 líneas</button>
+    <button onclick="imprimirBLE2('8841', 20, true)" style="background:#1B5E20">H9. Canal 8841 · con confirmación</button>
     <button onclick="imprimirBLEchico()" style="background:#1B5E20">H7. Canal 8841 · ticket CHIQUITO (prueba rápida)</button>
     <button onclick="imprimirBLE2('8841', 20, false, 70)" style="background:#1B5E20">H8. Canal 8841 · ticket completo MUY lento (~1 min)</button>
     <button onclick="imprimirBLE2('8841', 20, false, 40)" style="background:#1B5E20">H6. Canal 8841 · sin confirmación · lento</button>
@@ -403,6 +405,39 @@ async function imprimirBLE2(canal, trozo, conConf, pausa) {
     }
     log('✔ BLE ' + canal + ' enviado en ' + Math.round((Date.now() - t0) / 1000) + ' s. ¿Salió el ticket?');
   } catch (e) { log('✖ BLE ' + canal + ': ' + e.name + ': ' + e.message); }
+  _ocupado = false;
+}
+
+async function imprimirBLEfranjas(lineas, pausa) {
+  if (!navigator.bluetooth) { log('✖ Este navegador no tiene Bluetooth. En iPhone usa la app Bluefy.'); return; }
+  if (_ocupado) { log('Espera: todavía se está enviando.'); return; }
+  _ocupado = true;
+  let errores = 0;
+  try {
+    if (!bleDev) bleDev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICIOS });
+    const gatt = bleDev.gatt.connected ? bleDev.gatt : await bleDev.gatt.connect();
+    const s = await gatt.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');
+    const cs = await s.getCharacteristics();
+    const c = cs.find(x => x.uuid.slice(9, 13) === '8841');
+    const aviso = cs.find(x => x.uuid.slice(9, 13) === '1e4d');
+    if (aviso && !aviso._esc2) { try { await aviso.startNotifications(); aviso._esc2 = 1; aviso.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); if (v.length === 1 && v[0] === 0x65) errores++; log('  ← impresora: [' + Array.from(v).map(b => b.toString(16).padStart(2, '0')).join(' ') + '] "' + String.fromCharCode(...v.filter(b => b >= 32 && b < 127)) + '"'); }); } catch (e) {} }
+    const enviarConConf = async arr => { for (let i = 0; i < arr.length; i += 20) await c.writeValueWithResponse(arr.slice(i, i + 20)); };
+    const filas = aFilas(ticketPrueba()).map(f => Array.from(f).map(invertirBits));
+    const dens = [0, 0x20, 0x28, 0x32, 0x40, 0x50][Number($('osc').value)];
+    log('Franjas de ' + lineas + ' líneas: ' + filas.length + ' líneas en total…');
+    const t0 = Date.now();
+    await enviarConConf(new Uint8Array([0x1d, 0x49, 0xf0, dens, 0x1b, 0x40])); await esperar(200);
+    for (let y = 0; y < filas.length; y += lineas) {
+      const bloque = filas.slice(y, y + lineas);
+      const arr = [0x1d, 0x76, 0x30, 0x00, 48, 0, bloque.length & 0xff, bloque.length >> 8];
+      bloque.forEach(f => arr.push(...f));
+      await enviarConConf(new Uint8Array(arr));
+      await esperar(pausa);
+      if ((y / lineas) % 4 === 0) log('  ' + Math.round(y / filas.length * 100) + '%');
+    }
+    await enviarConConf(new Uint8Array([0x0a, 0x0a, 0x0a, 0x0a]));
+    log('✔ Franjas enviadas en ' + Math.round((Date.now() - t0) / 1000) + ' s' + (errores ? ' · la impresora dijo "e" ' + errores + ' vez/veces' : ' · sin avisos de error') + '. ¿Salió el ticket?');
+  } catch (e) { log('✖ Franjas: ' + e.name + ': ' + e.message); }
   _ocupado = false;
 }
 
