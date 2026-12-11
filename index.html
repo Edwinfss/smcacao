@@ -1065,7 +1065,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v70</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v71</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -2248,7 +2248,7 @@ async function manejarSubmitLoginGate(event){
           function merma(n){
             if(n.tipo!=='baba' || !/tacho entero/i.test(n.observacion||'')) return null;
             const umbral = Number(precios?.umbral_merma)||45, normal = Number(precios?.tacho_normal)||48.5, conv = Number(precios?.conversion_baba)||3.64;
-            const netos = (Array.isArray(n.pesadas)?n.pesadas:[]).map((p,i)=>({i, v: Math.round((Number(p.bruto)-Number(p.tara||0))*100)/100}));
+            const netos = (Array.isArray(n.pesadas)?n.pesadas:[]).map((p,i)=>({i, t: p.tacho===undefined ? true : !!p.tacho, v: Math.round((Number(p.bruto)-Number(p.tara||0))*100)/100})).filter(x=>x.t);
             const liv = netos.filter(x=>x.v<umbral); if(!liv.length) return null;
             const mer = liv.filter(x=>x.v>=umbral-5), muy = liv.filter(x=>x.v<umbral-5);
             const prom = mer.length ? mer.reduce((s,x)=>s+x.v,0)/mer.length : 0;
@@ -2416,7 +2416,7 @@ async function manejarSubmitLoginGate(event){
                 ${ref ? `<div class="text-sm" style="margin-top:6px;background:#E8F0FE;color:#1E3A8A;border-radius:8px;padding:6px 8px">✏️ Corrección de la <b>nota N° ${vieja ? vieja.numero : '(ya revisada)'}</b>${vieja ? `: ${lb(vieja.libras_netas)} lb, ${m(vieja.total)} → ahora ${lb(n.libras_netas)} lb, ${m(n.total)}` : ''}.</div>` : ''}
                 <div style="margin-top:6px"><b>${esc(n.proveedor_nombre)}</b> · ${TIPO[n.tipo]||n.tipo}</div>
                 <div class="nc-row nc-num" style="margin-top:8px">
-                  <div><div style="font-size:22px;font-weight:800">${lb(n.libras_netas)} lb</div><div class="text-xs text-gray-500">${ps} pesada${ps===1?'':'s'} · ${(()=>{ const te=(n.observacion||'').match(/tacho entero: (\d+) × \$(\d+(?:\.\d+)?)/i); return te ? `tacho entero: ${te[1]} × $${Number(te[2]).toFixed(2)} (= $${Number(n.precio_lb).toFixed(4)}/lb)` : `$${Number(n.precio_ingresado).toFixed(2)} ${UNI[n.unidad_precio]||''} = $${Number(n.precio_lb).toFixed(4)}/lb`; })()}</div></div>
+                  <div><div style="font-size:22px;font-weight:800">${lb(n.libras_netas)} lb</div><div class="text-xs text-gray-500">${ps} pesada${ps===1?'':'s'} · ${(()=>{ const te=(n.observacion||'').match(/tacho entero: (\d+) × \$(\d+(?:\.\d+)?)/i); const mx=(n.observacion||'').match(/\+ (\d+) por libra a \$([\d.]+)\/lb/); return te ? `tacho entero: ${te[1]} × $${Number(te[2]).toFixed(2)}${mx?` + ${mx[1]} por libra a $${Number(mx[2]).toFixed(4)}/lb`:''} (= $${Number(n.precio_lb).toFixed(4)}/lb promedio)` : `$${Number(n.precio_ingresado).toFixed(2)} ${UNI[n.unidad_precio]||''} = $${Number(n.precio_lb).toFixed(4)}/lb`; })()}</div></div>
                   <div style="text-align:right"><div style="font-size:22px;font-weight:800">${m(n.total)}</div><div class="text-xs text-gray-500">Pagó ${m(n.pagado)}</div></div>
                 </div>
                 ${(()=>{ const d=Number(n.precio_dia_lb); if(!(d>0)) return ''; const dif=Number(n.precio_lb)-d; if(Math.abs(dif)<0.00005) return `<div class="text-xs" style="color:#166534;margin-top:6px">✔ Pagó el precio del día ($${d.toFixed(4)}/lb).</div>`; return `<div class="text-xs" style="color:${dif>0?'#B91C1C':'#166534'};margin-top:6px;font-weight:700">${dif>0?'⚠️ Pagó MÁS':'Pagó menos'} que el precio del día: $${Number(n.precio_lb).toFixed(4)}/lb vs $${d.toFixed(4)}/lb (${dif>0?'+':''}${m(dif*Number(n.libras_netas))} en esta nota).</div>`; })()}
@@ -4096,13 +4096,15 @@ async function guardarUsuarioAdmin(id){
             const deNota = !!(nota && nota.numero);
             const pes = (nota?.pesadas || []).map(p => Number(p.bruto));
             const te = String(nota?.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
+            const mx = String(nota?.observacion || '').match(/\+ (\d+) por libra a \$([\d.]+)\/lb/);
+            const modos = mx ? (nota?.pesadas || []).map(p => p.tacho ? 'tacho' : 'libra') : null;
             const id = deNota ? 'N-' + String(nota.numero).padStart(6, '0') : 'C-' + String(compra.numero || 0).padStart(6, '0');
             const t = {
                 id, serie: deNota ? 'N' : 'C', fecha: new Date(nota?.creada_en_celular || compra.created_at || compra.fecha),
                 producto: (lineas[0]?.prod || 'Cacao'), productor: prov && !esSinDatos(prov.nombre) ? prov.nombre : '',
                 cedula: prov?.identificacion || '', pesadas: pes,
                 pesoTotal: pes.length ? pes.reduce((s, v) => s + v, 0) : lineas.reduce((s, l) => s + l.lb, 0),
-                precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : (!pes.length && lineas[0] ? `Precio: $${lineas[0].plb.toFixed(4)} por libra` : ''),
+                modos, precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` + (mx ? ` · ${mx[1]} por libra a $${Number(mx[2]).toFixed(2)}/lb` : '') : (!pes.length && lineas[0] ? `Precio: $${lineas[0].plb.toFixed(4)} por libra` : ''),
                 total: Number(compra.total || 0), pagado: Number(compra.pagado ?? compra.total ?? 0), saldo: Number(compra.saldo || 0),
                 copia: deNota ? true : yaImpreso(id)   // el trabajador ya le dio el original al productor
             };
@@ -4112,11 +4114,13 @@ async function guardarUsuarioAdmin(id){
         function modeloTicketNota(nota, prov, prodNombre) {
             const pes = (nota.pesadas || []).map(p => Number(p.bruto));
             const te = String(nota.observacion || '').match(/Pagado por tacho entero: (\d+) × \$(\d+(?:[.,]\d+)?)/);
+            const mx = String(nota.observacion || '').match(/\+ (\d+) por libra a \$([\d.]+)\/lb/);
+            const modos = mx ? (nota.pesadas || []).map(p => p.tacho ? 'tacho' : 'libra') : null;
             const total = Number(nota.total || 0), pagado = nota.pagado == null ? total : Number(nota.pagado);
             const t = { id: 'N-' + String(nota.numero || 0).padStart(6, '0'), serie: 'N', fecha: new Date(nota.creada_en_celular || nota.created_at || nota.fecha),
                 producto: prodNombre, productor: prov && !esSinDatos(prov.nombre) ? prov.nombre : (esSinDatos(nota.proveedor_nombre) ? '' : nota.proveedor_nombre || ''),
                 cedula: prov?.identificacion || '', pesadas: pes, pesoTotal: pes.reduce((s, v) => s + v, 0) || Number(nota.libras_netas || 0),
-                precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` : '',
+                modos, precioTxt: te ? `${te[1]} tacho${te[1] === '1' ? '' : 's'} × $${Number(te[2].replace(',', '')).toFixed(2)}` + (mx ? ` · ${mx[1]} por libra a $${Number(mx[2]).toFixed(2)}/lb` : '') : '',
                 total, pagado, saldo: Math.max(0, total - pagado), copia: true };
             t.codigo = codigoVerificacion(t);
             return t;
@@ -4223,7 +4227,7 @@ async function guardarUsuarioAdmin(id){
             par('Producto:', t.producto.toUpperCase(), 18, true);
             if (t.productor) par('Productor:', t.productor, 18);
             gap(6);
-            const filasTabla = t.pesadas.length ? t.pesadas.map((v, i) => [String(i + 1), lb(v) + ' lb']) : [['1', lb(t.pesoTotal) + ' lb']];
+            const filasTabla = t.pesadas.length ? t.pesadas.map((v, i) => [String(i + 1), lb(v) + ' lb' + (t.modos && t.modos[i] ? (t.modos[i] === 'tacho' ? ' · tacho' : ' · libra') : '')]) : [['1', lb(t.pesoTotal) + ' lb']];
             filas.push({ k: 'tabla', cab: ['TACHO', 'PESO BÁSCULA'], filas: filasTabla });
             gap(4);
             par('Bultos: ' + filasTabla.length, 'Peso total: ' + lb(t.pesoTotal) + ' lb', 19, true);
@@ -7146,7 +7150,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 70;
+  const VERSION_APP = 71;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
