@@ -1065,7 +1065,7 @@ async function manejarSubmitLoginGate(event){
     <aside id="sidebarDesk" class="sb no-print" aria-label="Menú principal">
       <div class="sb-head">
         <div class="sb-logo"><img data-logo="1" alt="SM CACAO"></div>
-        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v71</span></div>
+        <div class="sb-brand"><b>SM CACAO</b><span>Compra · Venta · v72</span></div>
       </div>
 
       <nav class="sb-scroll">
@@ -4227,8 +4227,8 @@ async function guardarUsuarioAdmin(id){
             par('Producto:', t.producto.toUpperCase(), 18, true);
             if (t.productor) par('Productor:', t.productor, 18);
             gap(6);
-            const filasTabla = t.pesadas.length ? t.pesadas.map((v, i) => [String(i + 1), lb(v) + ' lb' + (t.modos && t.modos[i] ? (t.modos[i] === 'tacho' ? ' · tacho' : ' · libra') : '')]) : [['1', lb(t.pesoTotal) + ' lb']];
-            filas.push({ k: 'tabla', cab: ['TACHO', 'PESO BÁSCULA'], filas: filasTabla });
+            const filasTabla = t.pesadas.length ? t.pesadas.map((v, i) => ['1', lb(v) + ' lb' + (t.modos && t.modos[i] ? (t.modos[i] === 'tacho' ? ' · tacho' : ' · libra') : '')]) : [['1', lb(t.pesoTotal) + ' lb']];
+            filas.push({ k: 'tabla', cab: ['CANTIDAD', 'DESCRIPCIÓN'], filas: filasTabla });
             gap(4);
             par('Bultos: ' + filasTabla.length, 'Peso total: ' + lb(t.pesoTotal) + ' lb', 19, true);
             if (t.precioTxt) izq(t.precioTxt, 18);
@@ -7150,7 +7150,7 @@ async function guardarUsuarioAdmin(id){
 <script>
 /* Auto-actualización: compara la versión instalada con la publicada en GitHub. */
 (function(){
-  const VERSION_APP = 71;
+  const VERSION_APP = 72;
   window.SMCACAO_VERSION = VERSION_APP;
   let avisado = false;
   async function revisar(alAbrir){
