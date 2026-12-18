@@ -274,11 +274,12 @@
         <button type="button" data-v="tacho" aria-pressed="false">Por tacho entero</button>
       </div>
       <p class="suave num" id="n-cobro-info" style="margin-top:6px"></p>
-      <div id="n-redondeo" class="redondeo oculto">
-        <span class="suave">Redondear el total:</span>
-        <div class="redondeo-btns" id="n-redondeo-btns"></div>
-        <input id="n-total-otro" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="Otro total (ej. 16.50)">
-      </div>
+    </div>
+    <!-- fuera de n-cobro-caja: el redondeo también sirve para cacao seco (esa caja se oculta en seco) -->
+    <div id="n-redondeo" class="redondeo oculto">
+      <span class="suave">Redondear el total:</span>
+      <div class="redondeo-btns" id="n-redondeo-btns"></div>
+      <input id="n-total-otro" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="Otro total (ej. 16.50)">
     </div>
 
     <label>¿Cuánto le pagaste?</label>
@@ -1415,7 +1416,7 @@ $('p-nota').addEventListener('focusout', () => setTimeout(() => {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 // Actualización automática: si hay una versión nueva publicada, se recarga sola (nunca en medio de una nota;
 // el borrador queda guardado de todas formas). Sirve también en Bluefy, que deja la pestaña abierta por días.
-const VERSION_NOTAS = 23;
+const VERSION_NOTAS = 24;
 async function buscarActualizacion() {
   try {
     if ($('p-nota') && !$('p-nota').classList.contains('oculto')) return;   // escribiendo una nota: no interrumpir
