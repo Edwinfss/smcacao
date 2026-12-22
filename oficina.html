@@ -95,7 +95,7 @@ main{max-width:1150px;margin:0 auto;padding:14px}
 .panel{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 4px 16px rgba(43,26,18,.08)}
 .panel h2{margin:0 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
 .informe .linea{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed #EEE3D3;font-size:14px}
-.informe .linea b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.informe .linea b{font-variant-numeric:tabular-nums;text-align:right}.informe .linea span{flex:1 1 auto}
 .informe .grande{background:linear-gradient(135deg,#2B1A12,#4A2C1D);color:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .informe .grande b{color:var(--oro);font-size:24px;font-variant-numeric:tabular-nums}
 .item{border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.4}
@@ -119,6 +119,51 @@ main{max-width:1150px;margin:0 auto;padding:14px}
 .rapidas{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .rapidas button{border:1.5px solid var(--arena);background:#fff;border-radius:999px;padding:7px 11px;font-size:13px;font-weight:700;cursor:pointer;color:var(--cacao)}
 .escribir{display:flex;gap:8px}.escribir input{flex:1;border:1.5px solid var(--arena);border-radius:12px;padding:11px;font-size:16px;min-width:0}
+/* ---------- nueva distribución ---------- */
+header{padding:10px 16px 12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:#fff;border-radius:16px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 3px 12px rgba(43,26,18,.07);border:1.5px solid transparent;min-width:0}
+.kpi .ki{font-size:22px;width:38px;height:38px;border-radius:12px;background:#F6EBDC;display:grid;place-items:center;flex:none}
+.kpi div{min-width:0}.kpi small{display:block;font-size:11px;color:var(--gris);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi em{display:block;font-style:normal;font-size:11px;color:var(--gris);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.rojo{border-color:#F3B4AE}.kpi.rojo b{color:var(--rojo)}.kpi.verde b{color:var(--hoja)}.kpi.ambar{border-color:#F1D48A}
+.herr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.herr input[type=date]{border:1.5px solid var(--arena);border-radius:12px;padding:9px 10px;font-size:15px;background:#fff;color:var(--cacao)}
+.pill-prueba{margin-left:auto;font-size:12px;font-weight:800;background:#FFF4D6;color:#7A5200;border:1px solid #F1D48A;border-radius:999px;padding:6px 10px}
+.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}
+.col-izq,.col-der{display:flex;flex-direction:column;gap:14px;min-width:0}
+.col-der{position:sticky;top:78px}
+.col-der .informe{max-height:calc(100vh - 330px);overflow:auto}
+.col-der .bitacora{max-height:220px}
+.pista{position:relative;text-align:center;font-size:12px;color:#5A4334;margin:10px 0 0;font-weight:700}
+.chat .conv{max-height:300px}
+.escribir .btn{min-width:52px;font-size:18px}
+.tabbar{display:none}
+.puesto:focus-visible{outline:3px solid var(--oro)}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:980px){
+  main{padding:10px 10px 86px}
+  .kpis{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -10px 10px;padding:0 10px 4px}
+  .kpi{flex:0 0 46%;scroll-snap-align:start;padding:9px 10px}.kpi b{font-size:17px}.kpi .ki{width:32px;height:32px;font-size:18px}
+  .pill-prueba{margin-left:0}
+  .layout{display:block}.col-der{position:static}
+  .vista{display:none!important}.vista.activa{display:block!important}
+  .col-der .informe{max-height:none}.col-der .bitacora{max-height:none}
+  .chat .conv{max-height:calc(100vh - 380px);min-height:220px}
+  .escritorios{display:flex;grid-template-columns:none;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -14px;padding:4px 14px 8px}
+  .puesto{flex:0 0 84%;scroll-snap-align:center}
+  .escena{height:128px}
+  .rapidas{flex-wrap:nowrap;overflow-x:auto;margin:10px -14px;padding:0 14px 4px}.rapidas button{flex:none}
+  header{padding:8px 12px 10px}.top h1{font-size:17px}.reloj{font-size:17px}
+  .herr{gap:6px}.herr .btn{padding:9px 12px}.pill-prueba{font-size:11px;padding:5px 8px}
+  .tabbar{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--arena);padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+  .tabbar button{background:none;border:none;font-size:11px;font-weight:800;color:var(--gris);padding:4px 0;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px}
+  .tabbar button span{font-size:21px}
+  .tabbar button.on{color:var(--cacao);background:#F6EBDC}
+  .tabbar .punto{position:absolute;top:2px;right:24%;width:9px;height:9px;border-radius:50%;background:var(--rojo);display:none}
+  .tabbar .punto.si{display:block}
+}
 /* login */
 #login{max-width:380px;margin:40px auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 6px 22px rgba(0,0,0,.12)}
 #login input{width:100%;border:1.5px solid var(--arena);border-radius:10px;padding:12px;font-size:16px;margin:6px 0 10px}
@@ -142,38 +187,55 @@ main{max-width:1150px;margin:0 auto;padding:14px}
   </div>
 
   <div id="app" class="oculto">
-    <div class="aviso-prueba">🧪 <b>Versión de prueba.</b> Los agentes solo <b>leen</b> tus datos y te avisan: no cambian nada en tu app. Trabajan solos cada 5 minutos mientras tengas esta página abierta.</div>
-    <div class="barra">
-      <label class="sub" for="dia">Día a revisar:</label>
-      <input type="date" id="dia">
-      <button class="btn" onclick="ponerATrabajar()">▶ Ponerlos a trabajar ahora</button>
+    <div class="kpis" id="kpis">
+      <div class="kpi" id="k-dinero"><span class="ki">💰</span><div><small>Dinero del negocio</small><b>—</b><em></em></div></div>
+      <div class="kpi" id="k-compras"><span class="ki">🛒</span><div><small>Compras del día</small><b>—</b><em></em></div></div>
+      <div class="kpi" id="k-inv"><span class="ki">📦</span><div><small>Seco (listo + por secar)</small><b>—</b><em></em></div></div>
+      <div class="kpi" id="k-tacho"><span class="ki">🎯</span><div><small>Tacho recomendado</small><b>—</b><em></em></div></div>
+      <div class="kpi" id="k-avisos"><span class="ki">🚨</span><div><small>Avisos</small><b>—</b><em></em></div></div>
+    </div>
+    <div class="herr">
+      <input type="date" id="dia" aria-label="Día a revisar">
+      <button class="btn" onclick="ponerATrabajar()" title="Revisar otra vez">⟳ Actualizar</button>
       <button class="btn sec" onclick="irHoy()">Hoy</button>
+      <span class="pill-prueba" title="Los agentes solo leen tus datos: no cambian nada. Trabajan solos cada 5 minutos con la página abierta.">🧪 Prueba · solo leen</span>
     </div>
 
-    <section class="oficina" aria-label="La oficina">
-      <div class="pared">
-        <div class="ventana"><span class="sol"></span><span class="hoja">🌿</span></div>
-        <div class="letrero">SM CACAO · OFICINA</div>
-        <div class="reloj-pared" aria-hidden="true"><i id="aguja-h" style="height:12px;margin:-12px 0 0 -1px"></i><i id="aguja-m" style="height:17px;margin:-17px 0 0 -1px"></i></div>
+    <div class="layout">
+      <div class="col-izq">
+        <section class="oficina vista activa" data-vista="oficina" aria-label="La oficina">
+          <div class="pared">
+            <div class="ventana"><span class="sol"></span><span class="hoja">🌿</span></div>
+            <div class="letrero">SM CACAO · OFICINA</div>
+            <div class="reloj-pared" aria-hidden="true"><i id="aguja-h" style="height:12px;margin:-12px 0 0 -1px"></i><i id="aguja-m" style="height:17px;margin:-17px 0 0 -1px"></i></div>
+          </div>
+          <div class="escritorios" id="escritorios"></div>
+          <p class="pista">👆 Toca un escritorio para ver su informe</p>
+        </section>
+
+        <section class="panel chat vista" data-vista="chat" id="panelChat">
+          <h2>💬 Habla con tus agentes</h2>
+          <div class="quien" id="chatQuien"></div>
+          <div class="conv" id="chatConv"><div class="msg ag"><b>Oficina:</b> Elige un agente y pregúntale algo, o toca una pregunta rápida.</div></div>
+          <div class="rapidas" id="chatRapidas"></div>
+          <form class="escribir" onsubmit="event.preventDefault(); preguntar($('chatTxt').value)">
+            <input id="chatTxt" autocomplete="off" placeholder="Pregunta… ej: ¿cuánto seco tengo?">
+            <button class="btn" aria-label="Enviar">➤</button>
+          </form>
+        </section>
       </div>
-      <div class="escritorios" id="escritorios"></div>
-    </section>
-
-    <section class="panel chat" id="panelChat" style="margin-top:14px">
-      <h2>💬 Habla con tus agentes</h2>
-      <div class="quien" id="chatQuien"></div>
-      <div class="conv" id="chatConv"><div class="msg ag"><b>Oficina:</b> Elige un agente arriba y pregúntale algo, o toca una pregunta rápida.</div></div>
-      <div class="rapidas" id="chatRapidas"></div>
-      <form class="escribir" onsubmit="event.preventDefault(); preguntar($('chatTxt').value)">
-        <input id="chatTxt" autocomplete="off" placeholder="Escribe tu pregunta… ej: ¿cuánto compré ayer?">
-        <button class="btn">Enviar</button>
-      </form>
-    </section>
-
-    <div class="paneles">
-      <section class="panel informe" id="panelInforme"><h2>📋 Informe</h2><div class="vacio">Toca un escritorio para ver su informe.</div></section>
-      <section class="panel"><h2>📒 Bitácora de la oficina</h2><div class="bitacora" id="bitacora"></div></section>
+      <div class="col-der">
+        <section class="panel informe vista" data-vista="informe" id="panelInforme"><h2>📋 Informe</h2><div class="vacio">Toca un escritorio para ver su informe.</div></section>
+        <section class="panel vista" data-vista="bitacora"><h2>📒 Bitácora</h2><div class="bitacora" id="bitacora"></div></section>
+      </div>
     </div>
+
+    <nav class="tabbar" aria-label="Secciones">
+      <button data-v="oficina" class="on" onclick="mostrarVista('oficina')"><span>🏢</span>Oficina</button>
+      <button data-v="chat" onclick="mostrarVista('chat')"><span>💬</span>Hablar</button>
+      <button data-v="informe" onclick="mostrarVista('informe')"><span>📋</span>Informe<i class="punto" id="puntoInf"></i></button>
+      <button data-v="bitacora" onclick="mostrarVista('bitacora')"><span>📒</span>Bitácora</button>
+    </nav>
   </div>
 </main>
 
@@ -183,7 +245,7 @@ const SUPABASE_KEY = 'sb_publishable_0zCNwxEcvDiKW2gtUvZ-ig_Ky3E_M32';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = id => document.getElementById(id);
 const esperar = ms => new Promise(r => setTimeout(r, ms));
-const m = v => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const m = v => (Number(v) < 0 ? '−$' : '$') + Math.abs(Number(v || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const lb = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -243,10 +305,10 @@ function chips(id, arr) { $('chi-' + id).innerHTML = arr.map(c => `<span>${c}</s
 let seleccionado = 'caja';
 function verInforme(id, tocado) {
   seleccionado = id;
-  if (tocado && window.innerWidth < 860) setTimeout(() => $('panelInforme').scrollIntoView({ behavior: 'smooth' }), 50);
+  if (tocado && esCelular()) mostrarVista('informe');
   document.querySelectorAll('.puesto').forEach(p => p.classList.toggle('sel', p.id === 'p-' + id));
   const a = AGENTES.find(x => x.id === id), e = ESTADO[id];
-  $('panelInforme').innerHTML = `<h2>📋 Informe de ${a.nombre} <span class="sub">· ${a.rol}</span></h2>` +
+  $('panelInforme').innerHTML = `<h2>📋 Informe de ${a.nombre} <span class="sub">· ${a.rol}</span><button class="btn sec" style="margin-left:auto;padding:6px 10px;font-size:12px" onclick="elegirAgenteChat('${a.id}');mostrarVista('chat')">💬 Hablarle</button></h2>` +
     (e && e.informe ? e.informe : '<div class="vacio">Todavía está trabajando…</div>');
   elegirAgenteChat(id);
 }
@@ -315,6 +377,9 @@ async function agenteCaja(a, dia) {
     <div class="linea"><span>🗃️ Caja</span><b>${r.caja_abierta ? 'Abierta' : 'Cerrada'}</b></div>
     ${avisos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">⚠️ ${esc(t)}</b>${esc(d)}</div>`).join('')}
     <div class="item verde"><b class="t">✅ Para cerrar el día</b>Cuenta el efectivo de la caja y compáralo con lo que tenías al abrir menos ${m(sale - entra)}${pendTotal ? ` y menos ${m(pendTotal)} de las notas sin aprobar` : ''}. Si no cuadra, revisa notas sin aprobar, gastos sin anotar o pagos por transferencia.</div>`;
+  kpi('k-compras', m(totalCompras), `${hoyTxt} · ${ns.length} nota${ns.length === 1 ? '' : 's'}`);
+  kpi('k-dinero', m(r.capital_disponible), r.caja_abierta ? 'caja abierta' : 'caja cerrada', Number(r.capital_disponible) < 0 ? 'rojo' : 'verde');
+  contarAvisos('caja', 0, avisos.length);
   ESTADO[a.id] = { informe };
   chips(a.id, [`🛒 ${m(totalCompras)}`, `🚚 ${m(totalVentas)}`, `📱 ${ns.length} notas`]);
   const hayAvisos = avisos.length > 0;
@@ -377,6 +442,7 @@ async function agenteVigilante(a, dia) {
   const rojos = hallazgos.filter(h => h[0] === 'rojo').length, ambar = hallazgos.filter(h => h[0] === 'ambar').length;
   ESTADO[a.id] = { informe: `<div class="sub">Ronda de las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })} · revisé notas, precios, ganancia, capital y deudas.</div>` +
     hallazgos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : c === 'ambar' ? '⚠️' : '✅'} ${esc(t)}</b>${d}</div>`).join('') };
+  contarAvisos('vig', rojos, ambar);
   chips(a.id, [rojos ? `🚨 ${rojos} urgente${rojos > 1 ? 's' : ''}` : '🚨 0', `⚠️ ${ambar}`]);
   ponerEstado(a.id, rojos || ambar ? 'alerta' : 'listo', rojos ? `Encontré <b>${rojos} cosa${rojos > 1 ? 's' : ''} urgente${rojos > 1 ? 's' : ''}</b> y ${ambar} aviso${ambar === 1 ? '' : 's'}. Tócame.` : ambar ? `Ronda terminada: ${ambar} aviso${ambar > 1 ? 's' : ''}. Tócame para verlos.` : 'Ronda terminada. Todo en orden ✓');
   pantalla(a.id, 'ronda terminada ✓');
@@ -421,7 +487,8 @@ function tachoMaximo(exportQq, conv, gastosQq, ganQq) { return (exportQq - gasto
 async function agenteCuentas(a, dia) {
   const d1 = diaMas(dia, -6);
   await paso(a, `Saco las cuentas de la semana (${fmtDia(d1)} al ${fmtDia(dia)}) 📊`, 'semana(' + d1 + '..' + dia + ')');
-  const [w, cc] = await Promise.all([datosRango(d1, dia), configCalc()]);
+  const [w, cc, inv] = await Promise.all([datosRango(d1, dia), configCalc(), inventarioSeco()]);
+  kpi('k-inv', (inv.total / 100).toFixed(2) + ' qq', `listo ${(inv.seco / 100).toFixed(2)} · por secar ${(inv.futuro / 100).toFixed(2)}`);
   await paso(a, `Compras de la semana: <b>${m(w.totalCompras)}</b>.`, 'compras = ' + w.totalCompras.toFixed(2));
   await paso(a, `Ventas: <b>${m(w.totalVentas)}</b> · gastos: <b>${m(w.totalGastos)}</b>.`, 'ventas - costo - gastos');
   const ganBruta = w.totalVentas - w.costoV, ganNeta = ganBruta - w.totalGastos;
@@ -448,7 +515,8 @@ async function agenteCuentas(a, dia) {
     <div class="linea"><span>🔁 Rendimiento</span><b>${conv.toFixed(2)} lb baba por 1 lb seco (${(conv * 2).toFixed(1)} tachos/qq)${w.rend ? '' : ' · guardado'}</b></div>
     ${exp ? `<div class="item verde"><b class="t">🎯 Precio del tacho para la próxima semana</b>Con el exportador a ${m(exp)}: máximo para no perder <b>${m(maxT)}</b> · recomendado (ganando $10/qq) <b>${m(recT)}</b>.</div>` : ''}
     ${avisos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : '⚠️'} ${esc(t)}</b>${esc(d)}</div>`).join('')}`;
-  ESTADO[a.id] = { informe };
+  kpi('k-tacho', exp ? m(recT) : '—', exp ? `exportador ${m(exp)} · máx ${m(maxT)}` : 'falta precio exportador');
+  ESTADO[a.id] = { informe: informe.replace('<div class="linea"><span>🔁', `<div class="linea"><span>📦 Seco listo + por secar</span><b>${lb(inv.seco)} + ${lb(inv.futuro)} lb = ${(inv.total / 100).toFixed(2)} qq</b></div><div class="linea"><span>🔁`) };
   chips(a.id, [`💰 ${m(ganNeta)}`, exp ? `🎯 tacho ${m(recT)}` : '🎯 sin precio']);
   ponerEstado(a.id, avisos.some(x => x[0] === 'rojo') ? 'alerta' : 'listo', `Cuentas listas: esta semana ${ganNeta >= 0 ? 'ganaste' : 'perdiste'} <b>${m(Math.abs(ganNeta))}</b>. Tócame.`);
   pantalla(a.id, 'cuentas listas ✓');
@@ -460,7 +528,7 @@ let agenteChat = 'caja';
 const RAPIDAS = {
   caja: ['¿Cuánto compré hoy?', '¿Cuánto compré ayer?', '¿Cuántas notas faltan aprobar?', '¿Cuánto salió de caja hoy?'],
   vig: ['¿Hay algo urgente?', '¿Quién me vendió más caro?', '¿A quién le debo?', '¿Estoy ganando?'],
-  cta: ['¿Cuánto gané esta semana?', '¿A cuánto pago el tacho?', '¿Quién me vende más?', '¿Cuál es mi rendimiento?']
+  cta: ['¿Cuánto seco tengo?', '¿Cuánto gané esta semana?', '¿A cuánto pago el tacho?', '¿Quién me vende más?', '¿Cuál es mi rendimiento?']
 };
 function elegirAgenteChat(id) {
   agenteChat = id;
@@ -490,6 +558,13 @@ async function responder(t) {
   const semana = /semana|7 d/.test(t);
   const num = (t.match(/(\d{2,3}(?:[.,]\d+)?)/) || [])[1];
 
+  if (/inventario|seco tengo|cu[aá]nto seco|tengo .*(qq|quintal|seco)|alcanza/.test(t)) {
+    const inv = await inventarioSeco();
+    const qq = num && Number(num.replace(',', '.')) < 100 ? Number(num.replace(',', '.')) : 0;
+    return `Tienes <b>${lb(inv.seco)} lb de seco listo</b> (${(inv.seco / 100).toFixed(2)} qq) y <b>${lb(inv.baba)} lb de baba</b>${inv.semi ? ` y ${lb(inv.semi)} lb de semi seco` : ''} por secar, que darían unas <b>${lb(inv.futuro)} lb de seco</b> con tu rendimiento de ${(inv.conv * 2).toFixed(1)} tachos/qq.<br>Total: <b>${(inv.total / 100).toFixed(2)} quintales</b>.` +
+      (qq ? (inv.total / 100 >= qq ? ` ✅ Te alcanza para ${qq} qq (sobran ${(inv.total / 100 - qq).toFixed(2)} qq).` : ` ⚠️ No te alcanza para ${qq} qq: faltan ${(qq - inv.total / 100).toFixed(2)} qq.`) : '') +
+      ' <span class="sub">(Si ya secaste baba y no lo registraste en Secado, este número no está al día.)</span>';
+  }
   if (/notas?/.test(t) && /(aprob|pendient|falta)/.test(t)) {
     const { data } = await sb.from('notas_compra').select('numero,total,proveedor_nombre,created_at').eq('estado', 'pendiente').order('created_at');
     if (!data?.length) return 'No hay notas pendientes. Todo aprobado ✅';
@@ -553,6 +628,37 @@ async function responder(t) {
       (w.vs.length ? ` Vendiste <b>${m(w.totalVentas)}</b> (${lb(w.lbVend)} lb).` : '') + (w.debe > 0.004 ? ` Quedaste debiendo ${m(w.debe)}.` : '');
   }
   return 'Todavía no sé responder eso 🙈. Puedo decirte: cuánto compraste (hoy, ayer o esta semana), notas sin aprobar, a quién le debes, quién te vendió más caro, quién te vende más, si estás ganando, tu rendimiento o a cuánto pagar el tacho. Para preguntas más difíciles, pregúntale a Claude en el chat.';
+}
+
+/* ---------- vistas y tablero ---------- */
+const esCelular = () => window.matchMedia('(max-width:980px)').matches;
+function mostrarVista(v) {
+  document.querySelectorAll('.vista').forEach(x => x.classList.toggle('activa', x.dataset.vista === v));
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'informe') $('puntoInf').classList.remove('si');
+  if (esCelular()) window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (v === 'chat') setTimeout(() => { $('chatConv').scrollTop = 1e6; }, 50);
+}
+function kpi(id, valor, sub, color) {
+  const k = $(id); if (!k) return;
+  k.querySelector('b').textContent = valor; k.querySelector('em').textContent = sub || '';
+  k.classList.remove('rojo', 'verde', 'ambar'); if (color) k.classList.add(color);
+}
+const AVISOS = {};
+function contarAvisos(agente, rojos, ambar) {
+  AVISOS[agente] = { rojos, ambar };
+  const r = Object.values(AVISOS).reduce((s, x) => s + x.rojos, 0), a = Object.values(AVISOS).reduce((s, x) => s + x.ambar, 0);
+  kpi('k-avisos', String(r + a), r ? `${r} urgente${r > 1 ? 's' : ''}` : a ? 'revisar' : 'todo en orden', r ? 'rojo' : a ? 'ambar' : 'verde');
+  if (r + a && esCelular() && !document.querySelector('.vista.activa[data-vista=informe]')) $('puntoInf').classList.add('si');
+}
+async function inventarioSeco() {
+  const [{ data: inv }, cc] = await Promise.all([sb.from('inventario').select('cantidad,costo_unitario,productos(nombre,codigo)').gt('cantidad', 0), configCalc()]);
+  const de = cod => (inv || []).filter(i => i.productos?.codigo === cod);
+  const seco = sumar(de('CACAO-SECO'), 'cantidad'), baba = sumar(de('CACAO-BABA'), 'cantidad'), semi = sumar(de('CACAO-SEMISECO'), 'cantidad');
+  const costoBaba = de('CACAO-BABA').reduce((s, i) => s + i.cantidad * i.costo_unitario, 0);
+  const conv = Number(cc.conversion) || 3.75;
+  const futuro = baba / conv + semi * 0.8;
+  return { seco, baba, semi, conv, futuro, total: seco + futuro, costoBaba };
 }
 
 /* ---------- motor ---------- */
