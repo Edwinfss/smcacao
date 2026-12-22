@@ -107,6 +107,18 @@ main{max-width:1150px;margin:0 auto;padding:14px}
 .bitacora time{color:var(--gris);font-variant-numeric:tabular-nums;min-width:62px}
 .vacio{color:var(--gris);font-size:14px;padding:8px 0}
 
+/* chat */
+.quien{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.quien button{border:2px solid var(--arena);background:#fff;border-radius:999px;padding:7px 12px;font-weight:800;cursor:pointer;color:var(--cacao)}
+.quien button.on{background:var(--cacao);border-color:var(--cacao);color:#fff}
+.conv{background:#FBF6EE;border-radius:14px;padding:10px;max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:88%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45}
+.msg.yo{align-self:flex-end;background:var(--cacao);color:#fff;border-bottom-right-radius:4px}
+.msg.ag{align-self:flex-start;background:#fff;border:1px solid var(--arena);border-bottom-left-radius:4px}
+.msg.escribiendo{color:var(--gris);font-style:italic}
+.rapidas{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.rapidas button{border:1.5px solid var(--arena);background:#fff;border-radius:999px;padding:7px 11px;font-size:13px;font-weight:700;cursor:pointer;color:var(--cacao)}
+.escribir{display:flex;gap:8px}.escribir input{flex:1;border:1.5px solid var(--arena);border-radius:12px;padding:11px;font-size:16px;min-width:0}
 /* login */
 #login{max-width:380px;margin:40px auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 6px 22px rgba(0,0,0,.12)}
 #login input{width:100%;border:1.5px solid var(--arena);border-radius:10px;padding:12px;font-size:16px;margin:6px 0 10px}
@@ -147,6 +159,17 @@ main{max-width:1150px;margin:0 auto;padding:14px}
       <div class="escritorios" id="escritorios"></div>
     </section>
 
+    <section class="panel chat" id="panelChat" style="margin-top:14px">
+      <h2>💬 Habla con tus agentes</h2>
+      <div class="quien" id="chatQuien"></div>
+      <div class="conv" id="chatConv"><div class="msg ag"><b>Oficina:</b> Elige un agente arriba y pregúntale algo, o toca una pregunta rápida.</div></div>
+      <div class="rapidas" id="chatRapidas"></div>
+      <form class="escribir" onsubmit="event.preventDefault(); preguntar($('chatTxt').value)">
+        <input id="chatTxt" autocomplete="off" placeholder="Escribe tu pregunta… ej: ¿cuánto compré ayer?">
+        <button class="btn">Enviar</button>
+      </form>
+    </section>
+
     <div class="paneles">
       <section class="panel informe" id="panelInforme"><h2>📋 Informe</h2><div class="vacio">Toca un escritorio para ver su informe.</div></section>
       <section class="panel"><h2>📒 Bitácora de la oficina</h2><div class="bitacora" id="bitacora"></div></section>
@@ -171,7 +194,7 @@ const rango = dia => { const d = new Date(dia + 'T00:00:00-05:00'); const f = ne
 const AGENTES = [
   { id: 'caja', nombre: 'Ruperta', rol: 'Agente de caja', pelo: '#3B2314', ropa: '#2E7D32', gafas: false, trabajar: agenteCaja },
   { id: 'vig', nombre: 'Tomás', rol: 'Vigilante de errores', pelo: '#1C1C1C', ropa: '#B26A00', gafas: true, trabajar: agenteVigilante },
-  { id: 'cta', nombre: 'Don H', rol: 'Cuentas semanales', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, apagado: true }
+  { id: 'cta', nombre: 'Don H', rol: 'Cuentas de la semana', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, trabajar: agenteCuentas }
 ];
 const ESTADO = {};   // id -> {estado, globo, chips, informe}
 
@@ -224,8 +247,8 @@ function verInforme(id, tocado) {
   document.querySelectorAll('.puesto').forEach(p => p.classList.toggle('sel', p.id === 'p-' + id));
   const a = AGENTES.find(x => x.id === id), e = ESTADO[id];
   $('panelInforme').innerHTML = `<h2>📋 Informe de ${a.nombre} <span class="sub">· ${a.rol}</span></h2>` +
-    (a.apagado ? '<div class="vacio">Don H todavía no está trabajando. Cuando la quieras, te hará cada domingo: ganancia de la semana, gasto por quintal y el precio del tacho recomendado.</div>'
-      : e && e.informe ? e.informe : '<div class="vacio">Todavía está trabajando…</div>');
+    (e && e.informe ? e.informe : '<div class="vacio">Todavía está trabajando…</div>');
+  elegirAgenteChat(id);
 }
 
 /* ---------- AGENTE DE CAJA ---------- */
@@ -252,7 +275,7 @@ async function agenteCaja(a, dia) {
     (det || []).forEach(d => { const k = d.productos?.nombre || 'Cacao'; porProd[k] = (porProd[k] || 0) + Number(d.cantidad || 0); });
   }
   const totalCompras = sumar(cs, 'total'), pagadoCompras = sumar(cs, 'pagado'), debeCompras = sumar(cs, 'saldo');
-  await paso(a, `Compras: <b>${m(totalCompras)}</b>${Object.keys(porProd).length ? ' · ' + Object.entries(porProd).map(([k, v]) => `${lb(v)} lb ${k.replace('Cacao ', '')}`).join(' · ') : ''}.`, 'sumar(compras) = ' + totalCompras.toFixed(2));
+  await paso(a, `Compras: <b>${m(totalCompras)}</b>${Object.keys(porProd).length ? ' · ' + Object.entries(porProd).map(([k, v]) => `${lb(v)} lb ${k.replace(/^Cacao (en )?/i, '')}`).join(' · ') : ''}.`, 'sumar(compras) = ' + totalCompras.toFixed(2));
   const totalVentas = sumar(vs, 'total'), cobrado = sumar(vs, 'cobrado');
   await paso(a, vs.length ? `Ventas: <b>${vs.length}</b> por ${m(totalVentas)}.` : 'No hubo ventas.', 'ventas = ' + totalVentas.toFixed(2));
   const totalGastos = sumar(gastos, 'monto');
@@ -360,6 +383,178 @@ async function agenteVigilante(a, dia) {
   bitacora(a.nombre, `Ronda terminada: ${rojos} urgente(s), ${ambar} aviso(s).`);
 }
 
+
+/* ---------- datos compartidos ---------- */
+const diaMas = (dia, n) => new Date(new Date(dia + 'T12:00:00-05:00').getTime() + n * 86400000).toISOString().slice(0, 10);
+const fmtDia = d => d.split('-').reverse().slice(0, 2).join('/');
+async function datosRango(d1, d2) {   // d1..d2 inclusive (fechas locales)
+  const desde = rango(d1)[0], hasta = rango(d2)[1];
+  const [{ data: compras }, { data: ventas }, { data: gastos }, { data: notas }, { data: secados }] = await Promise.all([
+    sb.from('compras').select('id,numero,fecha,total,pagado,saldo,estado,proveedores(nombre)').gte('fecha', desde).lt('fecha', hasta),
+    sb.from('ventas').select('id,fecha,total,cobrado,saldo,estado,detalle_ventas(cantidad,costo_unitario,precio_unitario,productos(nombre))').gte('fecha', desde).lt('fecha', hasta),
+    sb.from('gastos').select('categoria,descripcion,monto,fecha').gte('fecha', desde).lt('fecha', hasta),
+    sb.from('notas_compra').select('numero,fecha,estado,tipo,total,pagado,libras_netas,precio_lb,proveedor_nombre').gte('fecha', d1).lte('fecha', d2).neq('estado', 'anulada'),
+    sb.from('procesos_secado').select('fecha,cantidad_entrada,cantidad_salida').gte('fecha', desde).lt('fecha', hasta)
+  ]);
+  const cs = (compras || []).filter(c => c.estado !== 'anulada'), vs = (ventas || []).filter(v => v.estado !== 'anulada');
+  let porProd = {};
+  if (cs.length) {
+    const { data: det } = await sb.from('detalle_compras').select('compra_id,cantidad,productos(nombre)').in('compra_id', cs.map(c => c.id));
+    (det || []).forEach(d => { const k = d.productos?.nombre || 'Cacao'; porProd[k] = (porProd[k] || 0) + Number(d.cantidad || 0); });
+  }
+  let lbVend = 0, costoV = 0;
+  vs.forEach(v => (v.detalle_ventas || []).forEach(d => { lbVend += Number(d.cantidad || 0); costoV += Number(d.cantidad || 0) * Number(d.costo_unitario || 0); }));
+  const baba = (notas || []).filter(n => n.tipo === 'baba' && Number(n.libras_netas) > 0);
+  const lbBaba = sumar(baba, 'libras_netas'), precioBaba = lbBaba ? sumar(baba, 'total') / lbBaba : 0;
+  const ent = sumar(secados, 'cantidad_entrada'), sal = sumar(secados, 'cantidad_salida');
+  return { cs, vs, gastos: gastos || [], notas: notas || [], porProd, totalCompras: sumar(cs, 'total'), debe: sumar(cs, 'saldo'),
+    totalVentas: sumar(vs, 'total'), lbVend, costoV, totalGastos: sumar(gastos, 'monto'), lbBaba, precioBaba,
+    rend: ent && sal ? ent / sal : 0 };
+}
+async function configCalc() {
+  const { data } = await sb.from('negocio_estado').select('estado').eq('negocio_codigo', 'SM-CACAO').maybeSingle();
+  return data?.estado?.config_calculadora || {};
+}
+function tachoMaximo(exportQq, conv, gastosQq, ganQq) { return (exportQq - gastosQq - (ganQq || 0)) / (conv * 100) * 50; }
+
+/* ---------- AGENTE DE CUENTAS (Don H) ---------- */
+async function agenteCuentas(a, dia) {
+  const d1 = diaMas(dia, -6);
+  await paso(a, `Saco las cuentas de la semana (${fmtDia(d1)} al ${fmtDia(dia)}) 📊`, 'semana(' + d1 + '..' + dia + ')');
+  const [w, cc] = await Promise.all([datosRango(d1, dia), configCalc()]);
+  await paso(a, `Compras de la semana: <b>${m(w.totalCompras)}</b>.`, 'compras = ' + w.totalCompras.toFixed(2));
+  await paso(a, `Ventas: <b>${m(w.totalVentas)}</b> · gastos: <b>${m(w.totalGastos)}</b>.`, 'ventas - costo - gastos');
+  const ganBruta = w.totalVentas - w.costoV, ganNeta = ganBruta - w.totalGastos;
+  const qqVend = w.lbVend / 100, gastoQq = qqVend > 0 ? w.totalGastos / qqVend : 0;
+  const conv = w.rend || Number(cc.conversion) || 3.64;
+  const exp = Number(cc.exportador_qq) || 0;
+  const gastosQq = gastoQq || Number(cc.gastos_lb || 0) * 100;
+  const maxT = exp ? tachoMaximo(exp, conv, gastosQq, 0) : 0, recT = exp ? tachoMaximo(exp, conv, gastosQq, 10) : 0;
+  const avisos = [];
+  if (!w.gastos.length) avisos.push(['ambar', 'Sin gastos anotados esta semana', 'La ganancia que te muestro es antes de gastos. Anota trabajadores, flete y saldo en Gastos.']);
+  if (exp && w.precioBaba && w.precioBaba * 50 > maxT) avisos.push(['rojo', `Pagaste el tacho más caro de lo que aguanta`, `Promedio pagado ${m(w.precioBaba * 50)}; máximo para no perder ${m(maxT)}.`]);
+  if (!exp) avisos.push(['ambar', 'No tengo el precio del exportador', 'Ponlo en SM CACAO → Compras → calculadora de baba para calcular el tacho recomendado.']);
+  const informe = `
+    <div class="sub">Semana del ${fmtDia(d1)} al ${fmtDia(dia)}</div>
+    <div class="grande"><span>Ganancia de la semana<br><span class="sub" style="color:#E9D9B8">ventas − costo − gastos</span></span><b>${m(ganNeta)}</b></div>
+    <div class="linea"><span>🛒 Compras</span><b>${m(w.totalCompras)}</b></div>
+    ${Object.entries(w.porProd).map(([k, v]) => `<div class="linea"><span class="sub">· ${esc(k)}</span><b>${lb(v)} lb</b></div>`).join('')}
+    <div class="linea"><span>🚚 Ventas</span><b>${m(w.totalVentas)} · ${lb(w.lbVend)} lb</b></div>
+    <div class="linea"><span>📦 Costo de lo vendido</span><b>${m(w.costoV)}</b></div>
+    <div class="linea"><span>💰 Ganancia antes de gastos</span><b>${m(ganBruta)}</b></div>
+    <div class="linea"><span>🧾 Gastos</span><b>${m(w.totalGastos)}</b></div>
+    ${gastoQq ? `<div class="linea"><span>⚖️ Gasto por quintal vendido</span><b>${m(gastoQq)}</b></div>` : ''}
+    ${w.precioBaba ? `<div class="linea"><span>🌱 Precio promedio de la baba</span><b>${m(w.precioBaba * 50)} tacho</b></div>` : ''}
+    <div class="linea"><span>🔁 Rendimiento</span><b>${conv.toFixed(2)} lb baba por 1 lb seco (${(conv * 2).toFixed(1)} tachos/qq)${w.rend ? '' : ' · guardado'}</b></div>
+    ${exp ? `<div class="item verde"><b class="t">🎯 Precio del tacho para la próxima semana</b>Con el exportador a ${m(exp)}: máximo para no perder <b>${m(maxT)}</b> · recomendado (ganando $10/qq) <b>${m(recT)}</b>.</div>` : ''}
+    ${avisos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : '⚠️'} ${esc(t)}</b>${esc(d)}</div>`).join('')}`;
+  ESTADO[a.id] = { informe };
+  chips(a.id, [`💰 ${m(ganNeta)}`, exp ? `🎯 tacho ${m(recT)}` : '🎯 sin precio']);
+  ponerEstado(a.id, avisos.some(x => x[0] === 'rojo') ? 'alerta' : 'listo', `Cuentas listas: esta semana ${ganNeta >= 0 ? 'ganaste' : 'perdiste'} <b>${m(Math.abs(ganNeta))}</b>. Tócame.`);
+  pantalla(a.id, 'cuentas listas ✓');
+  bitacora(a.nombre, `Cuentas de la semana: ganancia ${m(ganNeta)}${exp ? `, tacho recomendado ${m(recT)}` : ''}.`);
+}
+
+/* ---------- CHAT ---------- */
+let agenteChat = 'caja';
+const RAPIDAS = {
+  caja: ['¿Cuánto compré hoy?', '¿Cuánto compré ayer?', '¿Cuántas notas faltan aprobar?', '¿Cuánto salió de caja hoy?'],
+  vig: ['¿Hay algo urgente?', '¿Quién me vendió más caro?', '¿A quién le debo?', '¿Estoy ganando?'],
+  cta: ['¿Cuánto gané esta semana?', '¿A cuánto pago el tacho?', '¿Quién me vende más?', '¿Cuál es mi rendimiento?']
+};
+function elegirAgenteChat(id) {
+  agenteChat = id;
+  $('chatQuien').innerHTML = AGENTES.map(a => `<button type="button" class="${a.id === id ? 'on' : ''}" onclick="elegirAgenteChat('${a.id}')">${a.nombre}</button>`).join('');
+  $('chatRapidas').innerHTML = RAPIDAS[id].map(q => `<button type="button" onclick="preguntar(this.textContent)">${q}</button>`).join('');
+}
+function msg(clase, html) { const d = document.createElement('div'); d.className = 'msg ' + clase; d.innerHTML = html; $('chatConv').appendChild(d); $('chatConv').scrollTop = 1e6; return d; }
+async function preguntar(txt) {
+  txt = String(txt || '').trim(); if (!txt) return;
+  $('chatTxt').value = '';
+  const a = AGENTES.find(x => x.id === agenteChat);
+  msg('yo', esc(txt));
+  const esc2 = msg('ag escribiendo', `${a.nombre} está escribiendo…`);
+  ponerEstado(a.id, 'trabajando'); pantalla(a.id, 'pregunta: ' + txt.slice(0, 18));
+  let r;
+  try { r = await responder(txt.toLowerCase()); } catch (e) { r = 'Uy, no pude revisar eso: ' + esc(e.message || e); }
+  await esperar(500);
+  esc2.className = 'msg ag'; esc2.innerHTML = `<b>${a.nombre}:</b> ${r}`;
+  ponerEstado(a.id, 'listo'); pantalla(a.id, 'respondido ✓');
+  bitacora(a.nombre, 'Respondió: "' + esc(txt) + '"');
+  $('chatConv').scrollTop = 1e6;
+}
+async function responder(t) {
+  const hoy = hoyLocal();
+  const dia = /antier|anteayer/.test(t) ? diaMas(hoy, -2) : /ayer/.test(t) ? diaMas(hoy, -1) : hoy;
+  const nomDia = dia === hoy ? 'hoy' : dia === diaMas(hoy, -1) ? 'ayer' : 'el ' + fmtDia(dia);
+  const semana = /semana|7 d/.test(t);
+  const num = (t.match(/(\d{2,3}(?:[.,]\d+)?)/) || [])[1];
+
+  if (/notas?/.test(t) && /(aprob|pendient|falta)/.test(t)) {
+    const { data } = await sb.from('notas_compra').select('numero,total,proveedor_nombre,created_at').eq('estado', 'pendiente').order('created_at');
+    if (!data?.length) return 'No hay notas pendientes. Todo aprobado ✅';
+    return `Hay <b>${data.length}</b> nota${data.length > 1 ? 's' : ''} sin aprobar por <b>${m(sumar(data, 'total'))}</b>: ` + data.slice(0, 6).map(n => `N° ${n.numero} ${esc(n.proveedor_nombre || '')} (${m(n.total)})`).join(', ') + '. Apruébalas en SM CACAO → Notas.';
+  }
+  if (/(a quien|a quién|quien|quién).*(debo)|debo a|deudas|le debo/.test(t)) {
+    const { data } = await sb.from('compras').select('numero,saldo,fecha,proveedores(nombre)').gt('saldo', 0);
+    if (!data?.length) return 'No le debes nada a ningún productor ✅';
+    const por = {}; data.forEach(c => { const k = c.proveedores?.nombre || 'Sin nombre'; por[k] = (por[k] || 0) + Number(c.saldo); });
+    return `Debes <b>${m(sumar(data, 'saldo'))}</b>: ` + Object.entries(por).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${esc(k)} ${m(v)}`).join(' · ') + '.';
+  }
+  if (/(tacho|precio).*(pag|recom|cuanto|cuánto)|pago el tacho|a cuanto|a cuánto/.test(t)) {
+    const cc = await configCalc();
+    const w = await datosRango(diaMas(hoy, -13), hoy);
+    const exp = num && Number(num.replace(',', '.')) > 100 ? Number(num.replace(',', '.')) : Number(cc.exportador_qq) || 0;
+    if (!exp) return 'Dime a cuánto paga el exportador, por ejemplo: <i>"¿a cuánto pago el tacho si el exportador paga 234?"</i>';
+    const conv = w.rend || Number(cc.conversion) || 3.64, gastosQq = Number(cc.gastos_lb || 0) * 100;
+    return `Con el exportador a <b>${m(exp)}</b>, tu rendimiento de ${(conv * 2).toFixed(1)} tachos por quintal y gastos de ${m(gastosQq)}/qq:<br>• Máximo para no perder: <b>${m(tachoMaximo(exp, conv, gastosQq, 0))}</b><br>• Ganando $10 por quintal: <b>${m(tachoMaximo(exp, conv, gastosQq, 10))}</b><br>• Ganando $20 por quintal: <b>${m(tachoMaximo(exp, conv, gastosQq, 20))}</b>` + (w.precioBaba ? `<br>Estas dos semanas pagaste en promedio ${m(w.precioBaba * 50)}.` : '');
+  }
+  if (/m[aá]s caro|caro/.test(t)) {
+    const w = await datosRango(diaMas(hoy, -6), hoy);
+    const baba = w.notas.filter(n => n.tipo === 'baba' && Number(n.libras_netas) > 0).sort((x, y) => y.precio_lb - x.precio_lb);
+    if (!baba.length) return 'No hay compras de baba esta semana.';
+    return `Promedio de la semana: <b>${m(w.precioBaba * 50)}</b> el tacho. Los más caros: ` + baba.slice(0, 5).map(n => `${esc(n.proveedor_nombre || 'Sin nombre')} ${m(n.precio_lb * 50)} (N° ${n.numero})`).join(' · ') + '.';
+  }
+  if (/vende m[aá]s|mejor(es)? productor|qui[eé]n.*m[aá]s/.test(t)) {
+    const w = await datosRango(diaMas(hoy, -6), hoy);
+    const por = {}; w.notas.forEach(n => { const k = n.proveedor_nombre || 'Sin nombre'; por[k] = (por[k] || 0) + Number(n.libras_netas || 0); });
+    const top = Object.entries(por).sort((x, y) => y[1] - x[1]).slice(0, 5);
+    return top.length ? 'Los que más te vendieron esta semana: ' + top.map(([k, v], i) => `${i + 1}. ${esc(k)} (${lb(v)} lb)`).join(' · ') + '.' : 'No hay notas esta semana.';
+  }
+  if (/rendimiento|rinde/.test(t)) {
+    const cc = await configCalc(); const w = await datosRango(diaMas(hoy, -29), hoy);
+    const conv = w.rend || Number(cc.conversion) || 0;
+    return conv ? `Tu rendimiento ${w.rend ? 'del último mes (secados registrados)' : 'guardado en la calculadora'} es <b>${conv.toFixed(2)} lb de baba por 1 lb de seco</b>, o sea <b>${(conv * 2).toFixed(1)} tachos por quintal</b>.` : 'No tengo secados registrados para calcular el rendimiento.';
+  }
+  if (/urgente|algo mal|problema|error/.test(t)) {
+    await agenteVigilante(AGENTES[1], hoy);
+    return 'Acabo de hacer una ronda: toca mi escritorio para ver el informe completo. ' + ($('glo-vig').innerHTML || '');
+  }
+  if (/ganando|gan[eé]|ganancia|perdiendo/.test(t)) {
+    const w = await datosRango(diaMas(hoy, -6), hoy);
+    const gan = w.totalVentas - w.costoV - w.totalGastos;
+    const { data: fin } = await sb.rpc('resumen_finanzas');
+    return `Esta semana: ventas ${m(w.totalVentas)} − costo ${m(w.costoV)} − gastos ${m(w.totalGastos)} = <b>${gan >= 0 ? 'ganaste' : 'perdiste'} ${m(Math.abs(gan))}</b>.` + (!w.gastos.length ? ' (Ojo: no tienes gastos anotados.)' : '') + (fin ? ` Dinero del negocio ahora: <b>${m(fin.capital_disponible)}</b>.` : '');
+  }
+  if (/sali[oó].*caja|caja/.test(t)) {
+    const [d, h] = rango(dia);
+    const { data } = await sb.from('movimientos_caja').select('tipo,monto').gte('fecha', d).lt('fecha', h);
+    const ent = sumar((data || []).filter(x => x.tipo === 'ingreso'), 'monto'), sal = sumar((data || []).filter(x => x.tipo === 'egreso'), 'monto');
+    return `${nomDia[0].toUpperCase() + nomDia.slice(1)} entró <b>${m(ent)}</b> y salió <b>${m(sal)}</b> de la caja.`;
+  }
+  if (/compr|vend/.test(t)) {
+    const d1 = semana ? diaMas(hoy, -6) : dia, d2 = semana ? hoy : dia;
+    const w = await datosRango(d1, d2);
+    const etiqueta = semana ? 'esta semana' : nomDia;
+    const prods = Object.entries(w.porProd).map(([k, v]) => `${lb(v)} lb de ${k.replace(/^Cacao (en )?/i, '').toLowerCase()}`).join(', ');
+    return `${etiqueta[0].toUpperCase() + etiqueta.slice(1)} compraste <b>${m(w.totalCompras)}</b>${prods ? ` (${prods})` : ''} en ${w.cs.length} compra${w.cs.length === 1 ? '' : 's'}` +
+      `${w.notas.length ? `, más ${w.notas.length} nota${w.notas.length > 1 ? 's' : ''} de SM Notas por ${m(sumar(w.notas, 'total'))}` : ''}.` +
+      (w.precioBaba ? ` Pagaste la baba en promedio a <b>${m(w.precioBaba * 50)}</b> el tacho.` : '') +
+      (w.vs.length ? ` Vendiste <b>${m(w.totalVentas)}</b> (${lb(w.lbVend)} lb).` : '') + (w.debe > 0.004 ? ` Quedaste debiendo ${m(w.debe)}.` : '');
+  }
+  return 'Todavía no sé responder eso 🙈. Puedo decirte: cuánto compraste (hoy, ayer o esta semana), notas sin aprobar, a quién le debes, quién te vendió más caro, quién te vende más, si estás ganando, tu rendimiento o a cuánto pagar el tacho. Para preguntas más difíciles, pregúntale a Claude en el chat.';
+}
+
 /* ---------- motor ---------- */
 let corriendo = false;
 async function ponerATrabajar() {
@@ -396,7 +591,7 @@ async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (!data.session) { $('login').classList.remove('oculto'); $('app').classList.add('oculto'); return; }
   $('login').classList.add('oculto'); $('app').classList.remove('oculto');
-  relojes(); pintarEscritorios(); $('dia').value = hoyLocal();
+  relojes(); pintarEscritorios(); elegirAgenteChat('caja'); $('dia').value = hoyLocal();
   bitacora('Oficina', 'Se abrió la oficina. Los agentes llegan a sus escritorios ☕');
   ponerATrabajar();
   setInterval(() => { if (!document.hidden && $('dia').value === hoyLocal()) ponerATrabajar(); }, 5 * 60 * 1000);
