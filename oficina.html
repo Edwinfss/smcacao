@@ -516,7 +516,13 @@ async function agenteCuentas(a, dia) {
     ${exp ? `<div class="item verde"><b class="t">🎯 Precio del tacho para la próxima semana</b>Con el exportador a ${m(exp)}: máximo para no perder <b>${m(maxT)}</b> · recomendado (ganando $10/qq) <b>${m(recT)}</b>.</div>` : ''}
     ${avisos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : '⚠️'} ${esc(t)}</b>${esc(d)}</div>`).join('')}`;
   kpi('k-tacho', exp ? m(recT) : '—', exp ? `exportador ${m(exp)} · máx ${m(maxT)}` : 'falta precio exportador');
-  ESTADO[a.id] = { informe: informe.replace('<div class="linea"><span>🔁', `<div class="linea"><span>📦 Seco listo + por secar</span><b>${lb(inv.seco)} + ${lb(inv.futuro)} lb = ${(inv.total / 100).toFixed(2)} qq</b></div><div class="linea"><span>🔁`) };
+  ESTADO[a.id] = { informe: informe.replace('<div class="linea"><span>🔁', `<div class="linea"><span>📦 Seco listo + por secar</span><b>${lb(inv.seco)} + ${lb(inv.futuro)} lb = ${(inv.total / 100).toFixed(2)} qq</b></div><div class="linea"><span>🔁`) + (inv.total > 0 ? (() => {
+    const costo = inv.costoBaba + inv.costoSeco, qq = inv.total / 100, cqq = costo / qq, gq = gastosQq;
+    const venta = exp ? exp * qq : 0, gan = venta - costo - gq * qq;
+    return `<div class="item ${exp && gan < 0 ? 'rojo' : 'verde'}"><b class="t">📦 Tu lote a futuro (${qq.toFixed(2)} qq, todo tuyo)</b>Te costó <b>${m(costo)}</b> (${lb(inv.baba)} lb de baba + ${lb(inv.seco)} lb de seco) → <b>${m(cqq)} por quintal</b> con rendimiento de ${(inv.conv * 2).toFixed(1)} tachos/qq.<br>Para no perder tienes que vender a más de <b>${m(cqq + gq)}</b> el quintal (con ${m(gq)} de gastos).` +
+      (exp ? `<br>Vendiéndolo a ${m(exp)}: recibes ${m(venta)} y ganas <b>${m(gan)}</b> (${m(gan / qq)} por quintal).` : '') +
+      `<br><span class="sub">Cuando termines de secar, registra el secado en SM CACAO para ver el rendimiento real.</span></div>`;
+  })() : '') };
   chips(a.id, [`💰 ${m(ganNeta)}`, exp ? `🎯 tacho ${m(recT)}` : '🎯 sin precio']);
   ponerEstado(a.id, avisos.some(x => x[0] === 'rojo') ? 'alerta' : 'listo', `Cuentas listas: esta semana ${ganNeta >= 0 ? 'ganaste' : 'perdiste'} <b>${m(Math.abs(ganNeta))}</b>. Tócame.`);
   pantalla(a.id, 'cuentas listas ✓');
@@ -656,9 +662,10 @@ async function inventarioSeco() {
   const de = cod => (inv || []).filter(i => i.productos?.codigo === cod);
   const seco = sumar(de('CACAO-SECO'), 'cantidad'), baba = sumar(de('CACAO-BABA'), 'cantidad'), semi = sumar(de('CACAO-SEMISECO'), 'cantidad');
   const costoBaba = de('CACAO-BABA').reduce((s, i) => s + i.cantidad * i.costo_unitario, 0);
+  const costoSeco = de('CACAO-SECO').reduce((s, i) => s + i.cantidad * i.costo_unitario, 0);
   const conv = Number(cc.conversion) || 3.75;
   const futuro = baba / conv + semi * 0.8;
-  return { seco, baba, semi, conv, futuro, total: seco + futuro, costoBaba };
+  return { seco, baba, semi, conv, futuro, total: seco + futuro, costoBaba, costoSeco };
 }
 
 /* ---------- motor ---------- */
