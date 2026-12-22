@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oficina de agentes · SM CACAO</title>
+<link rel="icon" href="favicon-32.png">
+<meta name="theme-color" content="#2B1A12">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--cacao:#2B1A12;--cacao2:#4A2C1D;--oro:#D4AF37;--crema:#FBF6EE;--arena:#E9DCC8;--hoja:#2E7D32;--rojo:#B3261E;--ambar:#B26A00;--gris:#7A6A5E}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#EFE6D8;color:var(--cacao);min-height:100vh}
+header{background:linear-gradient(135deg,#2B1A12,#4A2C1D);color:#fff;padding:14px 16px 16px;position:sticky;top:0;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:1150px;margin:0 auto}
+.top h1{margin:0;font-size:19px;letter-spacing:.3px}.top h1 small{display:block;font-size:12px;font-weight:500;color:#E9D9B8;margin-top:2px}
+.reloj{font-variant-numeric:tabular-nums;font-weight:800;color:var(--oro);font-size:20px;text-align:right}
+.reloj small{display:block;font-size:11px;color:#E9D9B8;font-weight:600}
+main{max-width:1150px;margin:0 auto;padding:14px}
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.barra input[type=date]{border:1.5px solid var(--arena);border-radius:10px;padding:9px 10px;font-size:15px;background:#fff;color:var(--cacao)}
+.btn{border:none;border-radius:12px;padding:10px 14px;font-weight:800;font-size:14px;cursor:pointer;background:var(--cacao);color:#fff}
+.btn.sec{background:#fff;color:var(--cacao);border:1.5px solid var(--arena)}
+.aviso-prueba{background:#FFF7E0;border:1px solid #F1D48A;color:#7A5200;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+
+/* ---------- la oficina ---------- */
+.oficina{position:relative;border-radius:22px;overflow:hidden;background:
+  linear-gradient(#F6EBDC 0 58%, #C9A47E 58% 100%);box-shadow:inset 0 0 0 2px rgba(43,26,18,.08),0 8px 26px rgba(43,26,18,.15);padding:18px 14px 20px}
+.oficina::before{content:"";position:absolute;left:0;right:0;top:58%;height:100%;background:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 70px)}
+.pared{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+.ventana{width:120px;height:62px;border-radius:8px;background:linear-gradient(180deg,#BFE3F2,#E7F5FB);border:5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.12);position:relative;overflow:hidden}
+.ventana::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;background:#fff}
+.ventana .sol{position:absolute;width:20px;height:20px;border-radius:50%;background:#FFD54F;top:8px;left:14px;box-shadow:0 0 12px #FFD54F}
+.ventana .hoja{position:absolute;bottom:-6px;right:6px;font-size:28px}
+.letrero{background:var(--cacao);color:var(--oro);font-weight:900;letter-spacing:2px;padding:8px 14px;border-radius:8px;font-size:13px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+.reloj-pared{width:46px;height:46px;border-radius:50%;background:#fff;border:4px solid var(--cacao);position:relative}
+.reloj-pared i{position:absolute;left:50%;top:50%;width:2px;background:var(--cacao);transform-origin:bottom center;border-radius:2px}
+.escritorios{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}
+@media(max-width:760px){.escritorios{grid-template-columns:1fr}.ventana{width:84px}.letrero{font-size:11px}}
+
+.puesto{position:relative;background:rgba(255,255,255,.55);backdrop-filter:blur(2px);border-radius:18px;padding:12px 12px 14px;cursor:pointer;transition:transform .15s;border:2px solid transparent}
+.puesto:hover{transform:translateY(-2px)}.puesto.sel{border-color:var(--oro)}
+.puesto .cab{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.lampara{width:12px;height:12px;border-radius:50%;background:#bbb;box-shadow:0 0 0 3px rgba(0,0,0,.05)}
+.trabajando .lampara{background:#F5B300;box-shadow:0 0 10px #F5B300;animation:parpadeo 1s infinite}
+.listo .lampara{background:#43A047;box-shadow:0 0 8px #43A047}
+.alerta .lampara{background:#E53935;box-shadow:0 0 10px #E53935}
+.dormido .lampara{background:#9E9E9E}
+@keyframes parpadeo{50%{opacity:.35}}
+.puesto .nombre{font-weight:900;font-size:16px}.puesto .rol{font-size:12px;color:var(--gris);font-weight:600}
+.estado{margin-left:auto;font-size:11px;font-weight:900;padding:4px 8px;border-radius:999px;background:#eee;color:#555;white-space:nowrap}
+.trabajando .estado{background:#FFF1C2;color:#8A5A00}.listo .estado{background:#DFF2E0;color:#1B5E20}.alerta .estado{background:#FDE0DE;color:#9B1C1C}
+
+.escena{position:relative;height:150px;margin:4px 0 8px}
+.monitor{position:absolute;left:64%;transform:translateX(-50%);top:14px;width:132px;height:84px;background:#1E1E1E;border-radius:8px;border:4px solid #333;overflow:hidden}
+.monitor::after{content:"";position:absolute;left:50%;bottom:-18px;transform:translateX(-50%);width:16px;height:14px;background:#333}
+.pantalla{position:absolute;inset:6px;font:9px/1.35 ui-monospace,Menlo,monospace;color:#7CFC9A;white-space:pre;overflow:hidden}
+.dormido .pantalla{color:#555}
+.mesa{position:absolute;left:4%;right:4%;bottom:22px;height:16px;background:linear-gradient(#8B5A3C,#6B4129);border-radius:6px;box-shadow:0 6px 0 #4E2E1C}
+.mesa::before{content:"";position:absolute;left:8%;bottom:-38px;width:10px;height:38px;background:#4E2E1C}.mesa::after{content:"";position:absolute;right:8%;bottom:-38px;width:10px;height:38px;background:#4E2E1C}
+.papeles{position:absolute;right:6%;bottom:36px;width:30px;height:8px;background:#fff;border-radius:2px;box-shadow:0 -3px 0 #F3EEE6,0 -6px 0 #fff}
+.taza{position:absolute;left:46%;bottom:36px;width:14px;height:14px;background:#fff;border-radius:0 0 5px 5px;border:2px solid #D7C3A8}
+.taza::after{content:"";position:absolute;right:-7px;top:2px;width:6px;height:6px;border:2px solid #D7C3A8;border-left:none;border-radius:0 6px 6px 0}
+.trabajando .taza::before{content:"";position:absolute;left:2px;top:-12px;width:6px;height:10px;border-radius:50%;border-left:2px solid rgba(120,90,60,.35);animation:vapor 1.6s infinite}
+@keyframes vapor{0%{opacity:0;transform:translateY(4px)}50%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
+
+/* el agente (personaje original, hecho con formas) */
+.agente{position:absolute;left:28%;bottom:30px;transform:translateX(-50%);width:66px;height:70px;pointer-events:none}
+.agente .cuerpo{position:absolute;bottom:0;left:6px;width:54px;height:34px;border-radius:22px 22px 8px 8px}
+.agente .cabeza{position:absolute;bottom:26px;left:13px;width:40px;height:40px;border-radius:50%;background:#F2C9A0;box-shadow:inset -4px -4px 0 rgba(0,0,0,.06)}
+.agente .pelo{position:absolute;bottom:52px;left:11px;width:44px;height:20px;border-radius:22px 22px 6px 6px}
+.agente .ojo{position:absolute;bottom:42px;width:5px;height:6px;background:#2B1A12;border-radius:50%;animation:parpado 4s infinite}
+.agente .ojo.i{left:25px}.agente .ojo.d{left:36px}
+.agente .boca{position:absolute;bottom:33px;left:28px;width:10px;height:5px;border-bottom:2px solid #8A4B2A;border-radius:0 0 8px 8px}
+.agente .brazo{position:absolute;bottom:4px;width:16px;height:9px;background:#F2C9A0;border-radius:6px}
+.agente .brazo.i{left:2px}.agente .brazo.d{right:2px}
+.trabajando .agente .brazo.i{animation:teclear .28s infinite alternate}.trabajando .agente .brazo.d{animation:teclear .28s .14s infinite alternate}
+@keyframes teclear{to{transform:translateY(-4px)}}
+@keyframes parpado{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.dormido .agente .ojo{height:2px;animation:none;bottom:44px}
+.dormido .agente .zz{display:block}
+.agente .zz{display:none;position:absolute;right:-12px;top:-6px;font-weight:900;color:var(--gris);animation:vapor 2s infinite}
+.agente .gafas{position:absolute;bottom:40px;left:21px;width:26px;height:10px;border:2px solid #2B1A12;border-radius:5px;display:none}
+.listo .agente .boca{width:12px;left:27px;height:7px}
+.alerta .agente .boca{border-bottom:none;border-top:2px solid #8A4B2A;border-radius:8px 8px 0 0;bottom:31px}
+
+.globo{position:relative;background:#fff;border-radius:14px;padding:9px 11px;font-size:13px;line-height:1.35;min-height:44px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.globo::before{content:"";position:absolute;top:-8px;left:50%;transform:translateX(-50%);border:8px solid transparent;border-bottom-color:#fff;border-top:none}
+.mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mini span{background:#fff;border-radius:999px;padding:4px 9px;font-size:12px;font-weight:800;border:1px solid var(--arena)}
+
+/* ---------- paneles ---------- */
+.paneles{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:860px){.paneles{grid-template-columns:1fr}}
+.panel{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 4px 16px rgba(43,26,18,.08)}
+.panel h2{margin:0 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
+.informe .linea{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed #EEE3D3;font-size:14px}
+.informe .linea b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.informe .grande{background:linear-gradient(135deg,#2B1A12,#4A2C1D);color:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.informe .grande b{color:var(--oro);font-size:24px;font-variant-numeric:tabular-nums}
+.item{border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.4}
+.item.rojo{background:#FDECEA;border-left:5px solid var(--rojo)}.item.ambar{background:#FFF6E0;border-left:5px solid var(--ambar)}.item.verde{background:#E8F5E9;border-left:5px solid var(--hoja)}
+.item b.t{display:block;margin-bottom:2px}
+.sub{font-size:12px;color:var(--gris)}
+.bitacora{max-height:420px;overflow:auto;font-size:13px}
+.bitacora div{padding:6px 0;border-bottom:1px solid #F3EADD;display:flex;gap:8px}
+.bitacora time{color:var(--gris);font-variant-numeric:tabular-nums;min-width:62px}
+.vacio{color:var(--gris);font-size:14px;padding:8px 0}
+
+/* login */
+#login{max-width:380px;margin:40px auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 6px 22px rgba(0,0,0,.12)}
+#login input{width:100%;border:1.5px solid var(--arena);border-radius:10px;padding:12px;font-size:16px;margin:6px 0 10px}
+.oculto{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <h1>🏢 Oficina de agentes<small>SM CACAO · Balzar, Guayas</small></h1>
+  <div class="reloj"><span id="hora">--:--</span><small id="fechaTxt"></small></div>
+</div></header>
+
+<main>
+  <div id="login" class="oculto">
+    <h2 style="margin-top:0">Entrar a la oficina</h2>
+    <p class="sub">Usa el mismo usuario y clave de SM CACAO.</p>
+    <input id="lg-email" type="email" placeholder="Correo" autocomplete="username">
+    <input id="lg-clave" type="password" placeholder="Clave" autocomplete="current-password">
+    <button class="btn" style="width:100%" onclick="entrar()">Entrar</button>
+    <p id="lg-err" class="sub" style="color:var(--rojo)"></p>
+  </div>
+
+  <div id="app" class="oculto">
+    <div class="aviso-prueba">🧪 <b>Versión de prueba.</b> Los agentes solo <b>leen</b> tus datos y te avisan: no cambian nada en tu app. Trabajan solos cada 5 minutos mientras tengas esta página abierta.</div>
+    <div class="barra">
+      <label class="sub" for="dia">Día a revisar:</label>
+      <input type="date" id="dia">
+      <button class="btn" onclick="ponerATrabajar()">▶ Ponerlos a trabajar ahora</button>
+      <button class="btn sec" onclick="irHoy()">Hoy</button>
+    </div>
+
+    <section class="oficina" aria-label="La oficina">
+      <div class="pared">
+        <div class="ventana"><span class="sol"></span><span class="hoja">🌿</span></div>
+        <div class="letrero">SM CACAO · OFICINA</div>
+        <div class="reloj-pared" aria-hidden="true"><i id="aguja-h" style="height:12px;margin:-12px 0 0 -1px"></i><i id="aguja-m" style="height:17px;margin:-17px 0 0 -1px"></i></div>
+      </div>
+      <div class="escritorios" id="escritorios"></div>
+    </section>
+
+    <div class="paneles">
+      <section class="panel informe" id="panelInforme"><h2>📋 Informe</h2><div class="vacio">Toca un escritorio para ver su informe.</div></section>
+      <section class="panel"><h2>📒 Bitácora de la oficina</h2><div class="bitacora" id="bitacora"></div></section>
+    </div>
+  </div>
+</main>
+
+<script>
+const SUPABASE_URL = 'https://cdtzobqjdpjqgpxfxaof.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_0zCNwxEcvDiKW2gtUvZ-ig_Ky3E_M32';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+const $ = id => document.getElementById(id);
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+const m = v => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const lb = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const sumar = (a, k) => (a || []).reduce((s, x) => s + Number(x[k] || 0), 0);
+const rango = dia => { const d = new Date(dia + 'T00:00:00-05:00'); const f = new Date(d.getTime() + 86400000); return [d.toISOString(), f.toISOString()]; };
+
+/* ---------------- los agentes ---------------- */
+const AGENTES = [
+  { id: 'caja', nombre: 'Rosa', rol: 'Agente de caja', pelo: '#3B2314', ropa: '#2E7D32', gafas: false, trabajar: agenteCaja },
+  { id: 'vig', nombre: 'Tomás', rol: 'Vigilante de errores', pelo: '#1C1C1C', ropa: '#B26A00', gafas: true, trabajar: agenteVigilante },
+  { id: 'cta', nombre: 'Lucía', rol: 'Cuentas semanales', pelo: '#6B3A1E', ropa: '#5C6BC0', gafas: false, apagado: true }
+];
+const ESTADO = {};   // id -> {estado, globo, chips, informe}
+
+function pintarEscritorios() {
+  $('escritorios').innerHTML = AGENTES.map(a => `
+    <article class="puesto ${a.apagado ? 'dormido' : 'listo'}" id="p-${a.id}" onclick="verInforme('${a.id}', true)" tabindex="0" aria-label="${a.nombre}, ${a.rol}">
+      <div class="cab"><span class="lampara"></span><div><div class="nombre">${a.nombre}</div><div class="rol">${a.rol}</div></div><span class="estado">${a.apagado ? 'APAGADO' : 'ESPERANDO'}</span></div>
+      <div class="escena">
+        <div class="monitor"><div class="pantalla" id="pan-${a.id}">${a.apagado ? '\n\n  (apagado)' : '> listo_'}</div></div>
+        <div class="taza"></div><div class="papeles"></div>
+        <div class="agente">
+          <div class="cuerpo" style="background:${a.ropa}"></div><div class="brazo i"></div><div class="brazo d"></div>
+          <div class="cabeza"></div><div class="pelo" style="background:${a.pelo}"></div>
+          <div class="ojo i"></div><div class="ojo d"></div><div class="boca"></div>
+          <div class="gafas" style="${a.gafas ? 'display:block' : ''}"></div><div class="zz">z z</div>
+        </div>
+        <div class="mesa"></div>
+      </div>
+      <div class="globo" id="glo-${a.id}">${a.apagado ? 'Todavía no trabajo aquí. Cuando me actives, cada domingo te haré las cuentas de la semana.' : 'Esperando instrucciones…'}</div>
+      <div class="mini" id="chi-${a.id}"></div>
+    </article>`).join('');
+}
+function ponerEstado(id, estado, globo) {
+  const p = $('p-' + id); if (!p) return;
+  p.classList.remove('trabajando', 'listo', 'alerta', 'dormido'); p.classList.add(estado);
+  p.querySelector('.estado').textContent = { trabajando: 'TRABAJANDO', listo: 'LISTO ✓', alerta: 'TIENE AVISOS', dormido: 'APAGADO' }[estado];
+  if (globo) $('glo-' + id).innerHTML = globo;
+}
+const lineasPantalla = {};
+function pantalla(id, txt) {
+  const l = (lineasPantalla[id] = [...(lineasPantalla[id] || []), '> ' + txt].slice(-6));
+  $('pan-' + id).textContent = l.join('\n') + '_';
+}
+function bitacora(agente, txt) {
+  const t = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const d = document.createElement('div');
+  d.innerHTML = `<time>${t}</time><span><b>${esc(agente)}:</b> ${txt}</span>`;
+  $('bitacora').prepend(d);
+  while ($('bitacora').children.length > 80) $('bitacora').lastChild.remove();
+}
+async function paso(a, globo, pantallaTxt) {
+  ponerEstado(a.id, 'trabajando', globo); pantalla(a.id, pantallaTxt); bitacora(a.nombre, globo);
+  await esperar(900 + Math.random() * 600);
+}
+function chips(id, arr) { $('chi-' + id).innerHTML = arr.map(c => `<span>${c}</span>`).join(''); }
+let seleccionado = 'caja';
+function verInforme(id, tocado) {
+  seleccionado = id;
+  if (tocado && window.innerWidth < 860) setTimeout(() => $('panelInforme').scrollIntoView({ behavior: 'smooth' }), 50);
+  document.querySelectorAll('.puesto').forEach(p => p.classList.toggle('sel', p.id === 'p-' + id));
+  const a = AGENTES.find(x => x.id === id), e = ESTADO[id];
+  $('panelInforme').innerHTML = `<h2>📋 Informe de ${a.nombre} <span class="sub">· ${a.rol}</span></h2>` +
+    (a.apagado ? '<div class="vacio">Lucía todavía no está trabajando. Cuando la quieras, te hará cada domingo: ganancia de la semana, gasto por quintal y el precio del tacho recomendado.</div>'
+      : e && e.informe ? e.informe : '<div class="vacio">Todavía está trabajando…</div>');
+}
+
+/* ---------- AGENTE DE CAJA ---------- */
+async function agenteCaja(a, dia) {
+  const [desde, hasta] = rango(dia);
+  const hoyTxt = dia === hoyLocal() ? 'hoy' : 'el ' + dia.split('-').reverse().join('/');
+  await paso(a, `Buenos días 👋 Voy a cuadrar la caja de ${hoyTxt}.`, 'abrir_libro(' + dia + ')');
+
+  const [{ data: compras }, { data: ventas }, { data: gastos }, { data: notas }, { data: movs }, fin] = await Promise.all([
+    sb.from('compras').select('id,numero,total,pagado,saldo,forma_pago,estado,proveedor_id').gte('fecha', desde).lt('fecha', hasta),
+    sb.from('ventas').select('id,total,cobrado,saldo,forma_pago,estado').gte('fecha', desde).lt('fecha', hasta),
+    sb.from('gastos').select('categoria,descripcion,monto').gte('fecha', desde).lt('fecha', hasta),
+    sb.from('notas_compra').select('numero,estado,total,pagado,libras_netas,tipo,precio_lb,proveedor_nombre').eq('fecha', dia),
+    sb.from('movimientos_caja').select('tipo,monto,referencia_tipo').gte('fecha', desde).lt('fecha', hasta),
+    sb.rpc('resumen_finanzas')
+  ]);
+  const cs = (compras || []).filter(c => c.estado !== 'anulada'), vs = (ventas || []).filter(v => v.estado !== 'anulada');
+  const ns = (notas || []).filter(n => n.estado !== 'anulada');
+
+  await paso(a, `Revisando las compras… encontré <b>${cs.length}</b>.`, 'compras.count = ' + cs.length);
+  let porProd = {};
+  if (cs.length) {
+    const { data: det } = await sb.from('detalle_compras').select('compra_id,cantidad,producto_id,productos(nombre)').in('compra_id', cs.map(c => c.id));
+    (det || []).forEach(d => { const k = d.productos?.nombre || 'Cacao'; porProd[k] = (porProd[k] || 0) + Number(d.cantidad || 0); });
+  }
+  const totalCompras = sumar(cs, 'total'), pagadoCompras = sumar(cs, 'pagado'), debeCompras = sumar(cs, 'saldo');
+  await paso(a, `Compras: <b>${m(totalCompras)}</b>${Object.keys(porProd).length ? ' · ' + Object.entries(porProd).map(([k, v]) => `${lb(v)} lb ${k.replace('Cacao ', '')}`).join(' · ') : ''}.`, 'sumar(compras) = ' + totalCompras.toFixed(2));
+  const totalVentas = sumar(vs, 'total'), cobrado = sumar(vs, 'cobrado');
+  await paso(a, vs.length ? `Ventas: <b>${vs.length}</b> por ${m(totalVentas)}.` : 'No hubo ventas.', 'ventas = ' + totalVentas.toFixed(2));
+  const totalGastos = sumar(gastos, 'monto');
+  await paso(a, (gastos || []).length ? `Gastos anotados: <b>${m(totalGastos)}</b>.` : 'No hay gastos anotados.', 'gastos = ' + totalGastos.toFixed(2));
+  const pend = ns.filter(n => n.estado === 'pendiente');
+  await paso(a, `Notas de SM Notas: <b>${ns.length}</b>${pend.length ? `, <b>${pend.length}</b> sin aprobar` : ''}.`, 'notas.pendientes = ' + pend.length);
+
+  const entra = sumar((movs || []).filter(x => x.tipo === 'ingreso'), 'monto');
+  const sale = sumar((movs || []).filter(x => x.tipo === 'egreso'), 'monto');
+  const r = fin?.data || {};
+  const neto = entra - sale;
+  const pendTotal = sumar(pend, 'pagado');
+
+  // precio de baba del día
+  const babaNotas = ns.filter(n => n.tipo === 'baba' && Number(n.libras_netas) > 0);
+  const lbBaba = sumar(babaNotas, 'libras_netas'), $Baba = sumar(babaNotas, 'total');
+  const precioLb = lbBaba > 0 ? $Baba / lbBaba : 0;
+
+  const avisos = [];
+  if (pend.length) avisos.push(['ambar', `${pend.length} nota${pend.length > 1 ? 's' : ''} sin aprobar`, `Suman ${m(sumar(pend, 'total'))} (pagado ${m(pendTotal)}). Ese dinero ya salió en el campo pero todavía no aparece en la caja: apruébalas en SM CACAO → Notas.`]);
+  if (debeCompras > 0.004) avisos.push(['ambar', `Quedaste debiendo ${m(debeCompras)} a productores`, 'Son compras que no se pagaron completas.']);
+  if (!(gastos || []).length && (cs.length || ns.length)) avisos.push(['ambar', 'No anotaste gastos', 'Si pagaste trabajadores, flete o saldo, anótalo en Gastos para saber tu ganancia real.']);
+
+  const informe = `
+    <div class="sub">Día: ${dia.split('-').reverse().join('/')} · revisado a las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</div>
+    <div class="grande"><span>Salió de caja por compras<br><span class="sub" style="color:#E9D9B8">entró ${m(entra)} · salió ${m(sale)}</span></span><b>${m(sale - entra)}</b></div>
+    <div class="linea"><span>🛒 Compras (${cs.length})</span><b>${m(totalCompras)}</b></div>
+    ${Object.entries(porProd).map(([k, v]) => `<div class="linea"><span class="sub">· ${esc(k)}</span><b>${lb(v)} lb</b></div>`).join('')}
+    <div class="linea"><span>💵 Pagado a productores</span><b>${m(pagadoCompras)}</b></div>
+    ${debeCompras > 0.004 ? `<div class="linea"><span>⏳ Quedó debiendo</span><b>${m(debeCompras)}</b></div>` : ''}
+    <div class="linea"><span>🚚 Ventas (${vs.length})</span><b>${m(totalVentas)}</b></div>
+    ${vs.length ? `<div class="linea"><span class="sub">· Cobrado</span><b>${m(cobrado)}</b></div>` : ''}
+    <div class="linea"><span>🧾 Gastos</span><b>${m(totalGastos)}</b></div>
+    <div class="linea"><span>📱 Notas de SM Notas</span><b>${ns.length} · ${m(sumar(ns, 'total'))}</b></div>
+    ${precioLb ? `<div class="linea"><span>🌱 Precio promedio de la baba</span><b>$${precioLb.toFixed(4)}/lb · ${m(precioLb * 50)} tacho</b></div>` : ''}
+    <div class="linea"><span>🏦 Dinero del negocio (capital disponible)</span><b style="color:${(r.capital_disponible || 0) < 0 ? 'var(--rojo)' : 'inherit'}">${m(r.capital_disponible)}</b></div>
+    <div class="linea"><span>🗃️ Caja</span><b>${r.caja_abierta ? 'Abierta' : 'Cerrada'}</b></div>
+    ${avisos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">⚠️ ${esc(t)}</b>${esc(d)}</div>`).join('')}
+    <div class="item verde"><b class="t">✅ Para cerrar el día</b>Cuenta el efectivo de la caja y compáralo con lo que tenías al abrir menos ${m(sale - entra)}${pendTotal ? ` y menos ${m(pendTotal)} de las notas sin aprobar` : ''}. Si no cuadra, revisa notas sin aprobar, gastos sin anotar o pagos por transferencia.</div>`;
+  ESTADO[a.id] = { informe };
+  chips(a.id, [`🛒 ${m(totalCompras)}`, `🚚 ${m(totalVentas)}`, `📱 ${ns.length} notas`]);
+  const hayAvisos = avisos.length > 0;
+  ponerEstado(a.id, hayAvisos ? 'alerta' : 'listo', hayAvisos ? `Listo. Te dejé el cuadre con <b>${avisos.length} aviso${avisos.length > 1 ? 's' : ''}</b>. Tócame para verlo.` : 'Listo ✓ La caja de ' + hoyTxt + ' está revisada. Tócame para ver el informe.');
+  pantalla(a.id, 'informe listo ✓');
+  bitacora(a.nombre, `Terminé el cuadre de ${hoyTxt}: compras ${m(totalCompras)}, ventas ${m(totalVentas)}${hayAvisos ? `, ${avisos.length} aviso(s)` : ''}.`);
+}
+
+/* ---------- AGENTE VIGILANTE ---------- */
+async function agenteVigilante(a, dia) {
+  await paso(a, 'Hago mi ronda por el negocio 🔎', 'ronda.iniciar()');
+  const hace7 = new Date(new Date(dia + 'T12:00:00-05:00').getTime() - 7 * 86400000).toISOString().slice(0, 10);
+  const [{ data: pend }, { data: notas7 }, fin, { data: est }, { data: deudas }] = await Promise.all([
+    sb.from('notas_compra').select('numero,fecha,total,pagado,proveedor_nombre,created_at').eq('estado', 'pendiente').order('created_at'),
+    sb.from('notas_compra').select('numero,fecha,tipo,precio_lb,libras_netas,total,proveedor_nombre,estado,observacion').gte('fecha', hace7).lte('fecha', dia).neq('estado', 'anulada'),
+    sb.rpc('resumen_finanzas'),
+    sb.from('negocio_estado').select('estado').eq('negocio_codigo', 'SM-CACAO').maybeSingle(),
+    sb.from('compras').select('numero,saldo,fecha').gt('saldo', 0)
+  ]);
+  const hallazgos = [];
+  const r = fin?.data || {};
+
+  await paso(a, `Notas sin aprobar: <b>${(pend || []).length}</b>.`, 'notas.pendientes()');
+  if ((pend || []).length) {
+    const vieja = pend[0]; const horas = Math.round((Date.now() - new Date(vieja.created_at)) / 3600000);
+    hallazgos.push([horas > 24 ? 'rojo' : 'ambar', `${pend.length} nota${pend.length > 1 ? 's' : ''} esperando aprobación`,
+      `Suman ${m(sumar(pend, 'total'))}. La más vieja (N° ${vieja.numero}, ${esc(vieja.proveedor_nombre || '')}) tiene ${horas} h. Mientras no las apruebes, no cuentan en tu inventario ni en tu caja.`]);
+  }
+
+  await paso(a, 'Comparando precios de la baba de los últimos 7 días…', 'precios.comparar(7d)');
+  const baba = (notas7 || []).filter(n => n.tipo === 'baba' && Number(n.libras_netas) > 0);
+  if (baba.length >= 3) {
+    const prom = sumar(baba, 'total') / sumar(baba, 'libras_netas');
+    const caras = baba.filter(n => Number(n.precio_lb) > prom * 1.08);
+    if (caras.length) hallazgos.push(['ambar', `${caras.length} compra${caras.length > 1 ? 's' : ''} de baba más cara${caras.length > 1 ? 's' : ''} de lo normal`,
+      `El promedio de la semana es $${prom.toFixed(4)}/lb (${m(prom * 50)} el tacho). Más caras: ` + caras.slice(0, 4).map(n => `N° ${n.numero} ${esc(n.proveedor_nombre || '')} a ${m(n.precio_lb * 50)} el tacho`).join(' · ') + '.']);
+    else hallazgos.push(['verde', 'Precios de la baba parejos', `Promedio de la semana: $${prom.toFixed(4)}/lb (${m(prom * 50)} el tacho).`]);
+  }
+
+  await paso(a, 'Revisando si el precio del tacho deja ganancia…', 'margen.calcular()');
+  const cc = est?.estado?.config_calculadora || {};
+  if (Number(cc.exportador_qq) > 0 && baba.length) {
+    const prom = sumar(baba, 'total') / sumar(baba, 'libras_netas');
+    const conv = Number(cc.conversion) || 3.64, gastosLb = Number(cc.gastos_lb) || 0;
+    const costoQq = prom * conv * 100 + gastosLb * 100, venta = Number(cc.exportador_qq);
+    const max = (venta - gastosLb * 100) / (conv * 100) * 50;
+    const gan = venta - costoQq;
+    hallazgos.push([gan < 0 ? 'rojo' : gan < 8 ? 'ambar' : 'verde', gan < 0 ? `Estás perdiendo ${m(-gan)} por quintal` : `Ganas ${m(gan)} por quintal`,
+      `Con el exportador a ${m(venta)}, tu rendimiento (${conv}) y gastos de ${m(gastosLb * 100)}/qq, el tacho máximo para no perder es ${m(max)}. Esta semana pagaste en promedio ${m(prom * 50)}.`]);
+  } else hallazgos.push(['ambar', 'No sé a cuánto paga el exportador', 'Escribe el precio del exportador en SM CACAO → Compras → calculadora de baba, así te digo si el precio del tacho deja ganancia.']);
+
+  await paso(a, 'Mirando el dinero del negocio…', 'capital.revisar()');
+  if (Number(r.capital_disponible) < 0) hallazgos.push(['rojo', `El dinero del negocio está en negativo: ${m(r.capital_disponible)}`,
+    `Compraste más de lo que tienes registrado como capital y ventas. Si pusiste plata de tu bolsillo, anótala como aporte de capital para que las cuentas cuadren.`]);
+  if (!r.caja_abierta && (notas7 || []).some(n => n.fecha === dia)) hallazgos.push(['ambar', 'Hubo compras pero la caja está cerrada', 'Abre la caja cada mañana en SM CACAO para que el cierre del día cuadre.']);
+  if (!Number(r.total_gastos)) hallazgos.push(['ambar', 'No tienes ningún gasto anotado en este periodo', 'Sin gastos no se puede saber tu ganancia real ni el precio justo del tacho.']);
+  const totDeuda = sumar(deudas, 'saldo');
+  if (totDeuda > 0.004) hallazgos.push(['ambar', `Debes ${m(totDeuda)} a productores`, `${deudas.length} compra(s) con saldo pendiente.`]);
+
+  const rojos = hallazgos.filter(h => h[0] === 'rojo').length, ambar = hallazgos.filter(h => h[0] === 'ambar').length;
+  ESTADO[a.id] = { informe: `<div class="sub">Ronda de las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })} · revisé notas, precios, ganancia, capital y deudas.</div>` +
+    hallazgos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : c === 'ambar' ? '⚠️' : '✅'} ${esc(t)}</b>${d}</div>`).join('') };
+  chips(a.id, [rojos ? `🚨 ${rojos} urgente${rojos > 1 ? 's' : ''}` : '🚨 0', `⚠️ ${ambar}`]);
+  ponerEstado(a.id, rojos || ambar ? 'alerta' : 'listo', rojos ? `Encontré <b>${rojos} cosa${rojos > 1 ? 's' : ''} urgente${rojos > 1 ? 's' : ''}</b> y ${ambar} aviso${ambar === 1 ? '' : 's'}. Tócame.` : ambar ? `Ronda terminada: ${ambar} aviso${ambar > 1 ? 's' : ''}. Tócame para verlos.` : 'Ronda terminada. Todo en orden ✓');
+  pantalla(a.id, 'ronda terminada ✓');
+  bitacora(a.nombre, `Ronda terminada: ${rojos} urgente(s), ${ambar} aviso(s).`);
+}
+
+/* ---------- motor ---------- */
+let corriendo = false;
+async function ponerATrabajar() {
+  if (corriendo) return; corriendo = true;
+  const dia = $('dia').value || hoyLocal();
+  await Promise.all(AGENTES.filter(a => !a.apagado).map(async (a, i) => {
+    await esperar(i * 500);
+    try { await a.trabajar(a, dia); }
+    catch (e) { ponerEstado(a.id, 'alerta', 'Uy, no pude terminar: ' + esc(e.message || e)); bitacora(a.nombre, 'Error: ' + esc(e.message || e)); }
+  }));
+  verInforme(seleccionado);
+  corriendo = false;
+}
+function irHoy() { $('dia').value = hoyLocal(); ponerATrabajar(); }
+$('dia').addEventListener('change', ponerATrabajar);
+
+function relojes() {
+  const d = new Date();
+  $('hora').textContent = d.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
+  $('fechaTxt').textContent = d.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' });
+  const h = d.getHours() % 12, mi = d.getMinutes();
+  const ah = $('aguja-h'), am = $('aguja-m');
+  if (ah) ah.style.transform = `rotate(${h * 30 + mi / 2}deg)`; if (am) am.style.transform = `rotate(${mi * 6}deg)`;
+}
+setInterval(relojes, 15000);
+
+async function entrar() {
+  $('lg-err').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('lg-email').value.trim(), password: $('lg-clave').value });
+  if (error) { $('lg-err').textContent = 'No se pudo entrar: revisa correo y clave.'; return; }
+  iniciar();
+}
+async function iniciar() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { $('login').classList.remove('oculto'); $('app').classList.add('oculto'); return; }
+  $('login').classList.add('oculto'); $('app').classList.remove('oculto');
+  relojes(); pintarEscritorios(); $('dia').value = hoyLocal();
+  bitacora('Oficina', 'Se abrió la oficina. Los agentes llegan a sus escritorios ☕');
+  ponerATrabajar();
+  setInterval(() => { if (!document.hidden && $('dia').value === hoyLocal()) ponerATrabajar(); }, 5 * 60 * 1000);
+}
+iniciar();
+</script>
+</body>
+</html>
