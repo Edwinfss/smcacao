@@ -169,9 +169,9 @@ const rango = dia => { const d = new Date(dia + 'T00:00:00-05:00'); const f = ne
 
 /* ---------------- los agentes ---------------- */
 const AGENTES = [
-  { id: 'caja', nombre: 'Rosa', rol: 'Agente de caja', pelo: '#3B2314', ropa: '#2E7D32', gafas: false, trabajar: agenteCaja },
+  { id: 'caja', nombre: 'Ruperta', rol: 'Agente de caja', pelo: '#3B2314', ropa: '#2E7D32', gafas: false, trabajar: agenteCaja },
   { id: 'vig', nombre: 'Tomás', rol: 'Vigilante de errores', pelo: '#1C1C1C', ropa: '#B26A00', gafas: true, trabajar: agenteVigilante },
-  { id: 'cta', nombre: 'Lucía', rol: 'Cuentas semanales', pelo: '#6B3A1E', ropa: '#5C6BC0', gafas: false, apagado: true }
+  { id: 'cta', nombre: 'Don H', rol: 'Cuentas semanales', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, apagado: true }
 ];
 const ESTADO = {};   // id -> {estado, globo, chips, informe}
 
@@ -224,7 +224,7 @@ function verInforme(id, tocado) {
   document.querySelectorAll('.puesto').forEach(p => p.classList.toggle('sel', p.id === 'p-' + id));
   const a = AGENTES.find(x => x.id === id), e = ESTADO[id];
   $('panelInforme').innerHTML = `<h2>📋 Informe de ${a.nombre} <span class="sub">· ${a.rol}</span></h2>` +
-    (a.apagado ? '<div class="vacio">Lucía todavía no está trabajando. Cuando la quieras, te hará cada domingo: ganancia de la semana, gasto por quintal y el precio del tacho recomendado.</div>'
+    (a.apagado ? '<div class="vacio">Don H todavía no está trabajando. Cuando la quieras, te hará cada domingo: ganancia de la semana, gasto por quintal y el precio del tacho recomendado.</div>'
       : e && e.informe ? e.informe : '<div class="vacio">Todavía está trabajando…</div>');
 }
 
