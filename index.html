@@ -434,6 +434,20 @@ document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{try{cargarTodo
         .dash-grid-2{ display:grid; grid-template-columns:minmax(0,1fr); gap:14px; margin-bottom:14px; }
         @media (min-width:900px){ .dash-grid-2{ grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); } }
         .dash-mb{ margin-bottom:14px; }
+        .dinero-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:10px 0; }
+        .dinero-box{ background:#fff; border:1px solid var(--sm-borde); border-radius:12px; padding:10px; }
+        .dinero-box p{ font-size:12px; color:var(--sm-gris); margin:0 0 4px; }
+        .dinero-box b{ font-size:18px; color:var(--sm-cafe2); }
+        .dinero-total{ background:#F7F1E8; }
+        .dinero-btns{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+        .dinero-form{ margin-top:12px; padding:12px; border:1px dashed var(--sm-borde); border-radius:12px; background:#fff; }
+        .dinero-form-t{ font-weight:700; margin:0 0 8px; color:var(--sm-cafe2); }
+        .dinero-form label{ display:block; font-size:13px; margin-bottom:8px; color:#444; }
+        .dinero-form input{ display:block; width:100%; margin-top:4px; padding:8px; border:1px solid #d1d5db; border-radius:8px; font-size:16px; box-sizing:border-box; }
+        .dinero-ok{ background:var(--sm-cafe2); color:#fff; border-radius:10px; padding:8px 16px; font-size:13px; font-weight:700; }
+        .dinero-movs{ margin-top:10px; font-size:12px; color:#555; }
+        .dinero-movs div{ display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid #eee; }
+        @media (max-width:420px){ .dinero-box b{ font-size:15px; } }
         .dash-card{ background:var(--sm-carta); border:1px solid var(--sm-borde); border-radius:16px; padding:18px; box-shadow:var(--sm-sombra); }
         .dash-card-top{ display:flex; align-items:center; gap:8px; color:var(--sm-gris); font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:10px; }
         .dash-ico{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
@@ -1275,6 +1289,38 @@ async function manejarSubmitLoginGate(event){
                     </div>
                     <p class="dash-nota">Sube con lo que cobras y baja con compras, gastos y pagos. Para poner o sacar plata, escribe el nuevo total y toca Guardar.</p>
                 </div>
+            </div>
+
+            <!-- Efectivo y banco -->
+            <div class="dash-card dash-mb" id="dinero_card">
+                <div class="dash-card-top"><svg class="dash-ico"><use href="#i-register"/></svg><span>Efectivo y banco</span></div>
+                <div class="dinero-grid">
+                    <div class="dinero-box"><p>💵 Efectivo</p><b id="dinero_efectivo">$ 0.00</b></div>
+                    <div class="dinero-box"><p>🏦 Banco</p><b id="dinero_banco">$ 0.00</b></div>
+                    <div class="dinero-box dinero-total"><p>Total</p><b id="dinero_total">$ 0.00</b></div>
+                </div>
+                <div class="dinero-btns" id="dinero_btns">
+                    <button type="button" class="dash-btn-sec" onclick="abrirDinero('deposito')">⬆️ Deposité al banco</button>
+                    <button type="button" class="dash-btn-sec" onclick="abrirDinero('retiro')">⬇️ Saqué del banco</button>
+                    <button type="button" class="dash-btn-sec" onclick="abrirDinero('ajuste')">✏️ Corregir saldos</button>
+                </div>
+                <div id="dinero_form" class="dinero-form" style="display:none;">
+                    <p id="dinero_form_titulo" class="dinero-form-t"></p>
+                    <div id="dinero_campos_mover">
+                        <label>Monto $<input type="number" step="0.01" min="0" id="dinero_monto" inputmode="decimal"></label>
+                        <label>Nota (opcional)<input type="text" id="dinero_nota" maxlength="120" placeholder="Ej: depósito Banco Pichincha"></label>
+                    </div>
+                    <div id="dinero_campos_ajuste" style="display:none;">
+                        <label>Efectivo que tengo $<input type="number" step="0.01" min="0" id="dinero_aj_efectivo" inputmode="decimal"></label>
+                        <label>Lo que hay en el banco $<input type="number" step="0.01" min="0" id="dinero_aj_banco" inputmode="decimal"></label>
+                    </div>
+                    <div class="dinero-btns">
+                        <button type="button" class="dinero-ok" id="dinero_ok" onclick="guardarDinero()">Guardar</button>
+                        <button type="button" class="dash-btn-sec" onclick="cerrarDinero()">Cancelar</button>
+                    </div>
+                </div>
+                <p class="dash-nota">Las compras, gastos y pagos salen del efectivo. Las ventas cobradas por transferencia entran al banco. Cuando deposites o saques plata del banco, anótalo aquí.</p>
+                <div id="dinero_movs" class="dinero-movs"></div>
             </div>
 
             <!-- Inventario -->
@@ -3491,6 +3537,7 @@ async function guardarUsuarioAdmin(id){
                 const btnPer = document.getElementById('btn_nuevo_periodo');
                 if (btnPer) btnPer.style.display = window.rolUsuario === 'administrador' ? '' : 'none';
                 actualizarDashboard();
+                cargarDinero();
                 return data;
             } catch (e) {
                 console.error('No se pudo calcular el resumen financiero desde la base:', e);
@@ -3500,6 +3547,77 @@ async function guardarUsuarioAdmin(id){
                 }
                 return null;
             }
+        }
+
+        // ============ EFECTIVO Y BANCO ============
+        // El total (capital) se reparte en efectivo y banco. El banco sube con
+        // depósitos y ventas por transferencia, y baja con retiros. El efectivo
+        // es el resto. Todo se calcula en la base (resumen_dinero).
+        let _dineroModo = null, _dinero = null;
+        const _fmtD = n => '$ ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        function pintarDinero(d) {
+            if (!d) return;
+            _dinero = d;
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = _fmtD(v); };
+            set('dinero_efectivo', d.efectivo); set('dinero_banco', d.banco); set('dinero_total', d.capital);
+            const btns = document.getElementById('dinero_btns');
+            if (btns) btns.style.display = window.rolUsuario === 'administrador' ? '' : 'none';
+            const movs = document.getElementById('dinero_movs');
+            if (movs) {
+                const nombres = { ajuste: '✏️ Saldos corregidos', deposito: '⬆️ Depósito al banco', retiro: '⬇️ Retiro del banco' };
+                const lista = (d.movimientos || []).slice(0, 5);
+                movs.innerHTML = lista.length ? lista.map(m => {
+                    const f = new Date(m.fecha).toLocaleDateString('es-EC', { day: 'numeric', month: 'short' });
+                    const det = m.tipo === 'ajuste' ? (m.nota || '') : _fmtD(m.monto) + (m.nota ? ' · ' + m.nota : '');
+                    return '<div><span>' + f + ' · ' + nombres[m.tipo] + '</span><span>' + escapeHtml(det) + '</span></div>';
+                }).join('') : '';
+            }
+        }
+        async function cargarDinero() {
+            if (!supabaseClient || !perfilUsuario?.empresa_id) return;
+            try {
+                const { data, error } = await supabaseClient.rpc('resumen_dinero');
+                if (error) throw error;
+                pintarDinero(data);
+            } catch (e) { console.error('No se pudo cargar efectivo y banco:', e); }
+        }
+        function abrirDinero(modo) {
+            _dineroModo = modo;
+            const titulos = { deposito: '⬆️ ¿Cuánto efectivo depositaste en el banco?', retiro: '⬇️ ¿Cuánto sacaste del banco?', ajuste: '✏️ Escribe lo que tienes de verdad ahora' };
+            document.getElementById('dinero_form_titulo').textContent = titulos[modo];
+            document.getElementById('dinero_campos_mover').style.display = modo === 'ajuste' ? 'none' : '';
+            document.getElementById('dinero_campos_ajuste').style.display = modo === 'ajuste' ? '' : 'none';
+            document.getElementById('dinero_monto').value = '';
+            document.getElementById('dinero_nota').value = '';
+            document.getElementById('dinero_aj_efectivo').value = _dinero ? Number(_dinero.efectivo).toFixed(2) : '';
+            document.getElementById('dinero_aj_banco').value = _dinero ? Number(_dinero.banco).toFixed(2) : '';
+            document.getElementById('dinero_form').style.display = '';
+        }
+        function cerrarDinero() { document.getElementById('dinero_form').style.display = 'none'; _dineroModo = null; }
+        async function guardarDinero() {
+            const btn = document.getElementById('dinero_ok');
+            if (!_dineroModo || btn.disabled) return;
+            btn.disabled = true;
+            try {
+                let res;
+                if (_dineroModo === 'ajuste') {
+                    const ef = parseFloat(document.getElementById('dinero_aj_efectivo').value);
+                    const ba = parseFloat(document.getElementById('dinero_aj_banco').value);
+                    if (!Number.isFinite(ef) || !Number.isFinite(ba) || ef < 0 || ba < 0) { mostrarToast('Escribe los dos montos (cero o más).', 'error'); return; }
+                    if (!confirm('Vas a dejar: Efectivo ' + _fmtD(ef) + ' y Banco ' + _fmtD(ba) + ' (total ' + _fmtD(ef + ba) + '). El capital del negocio quedará en ese total. ¿Seguro?')) return;
+                    res = await supabaseClient.rpc('ajustar_dinero', { p_efectivo: ef, p_banco: ba });
+                } else {
+                    const monto = parseFloat(document.getElementById('dinero_monto').value);
+                    if (!Number.isFinite(monto) || monto <= 0) { mostrarToast('Escribe un monto mayor a cero.', 'error'); return; }
+                    res = await supabaseClient.rpc('mover_dinero', { p_tipo: _dineroModo, p_monto: monto, p_nota: document.getElementById('dinero_nota').value || null });
+                }
+                if (res.error) throw res.error;
+                mostrarToast('✅ Guardado.');
+                cerrarDinero();
+                await cargarFinanzasDesdeNube();
+            } catch (e) {
+                mostrarToast('❌ ' + (e.message || e), 'error');
+            } finally { btn.disabled = false; }
         }
 
         // Cambiar el capital: se guarda la DIFERENCIA en el libro de capital (solo administrador).
