@@ -447,6 +447,11 @@ document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{try{cargarTodo
         .dinero-ok{ background:var(--sm-cafe2); color:#fff; border-radius:10px; padding:8px 16px; font-size:13px; font-weight:700; }
         .dinero-movs{ margin-top:10px; font-size:12px; color:#555; }
         .dinero-movs div{ display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid #eee; }
+        .dinero-inicio{ margin:4px 0 6px; padding:10px 12px; border-radius:12px; background:#fff; border:1px solid var(--sm-borde); }
+        .dinero-inicio > div{ display:flex; justify-content:space-between; gap:8px; font-size:13.5px; padding:3px 0; color:#444; }
+        .dinero-inicio b{ color:var(--sm-cafe2); }
+        .dinero-res{ border-top:1px solid #eee; margin-top:4px; padding-top:6px !important; font-weight:700; }
+        .dinero-res b.gana{ color:#15803d; } .dinero-res b.pierde{ color:#b91c1c; }
         @media (max-width:420px){ .dinero-box b{ font-size:15px; } }
         .dash-card{ background:var(--sm-carta); border:1px solid var(--sm-borde); border-radius:16px; padding:18px; box-shadow:var(--sm-sombra); }
         .dash-card-top{ display:flex; align-items:center; gap:8px; color:var(--sm-gris); font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:10px; }
@@ -1298,6 +1303,12 @@ async function manejarSubmitLoginGate(event){
                     <div class="dinero-box"><p>💵 Efectivo</p><b id="dinero_efectivo">$ 0.00</b></div>
                     <div class="dinero-box"><p>🏦 Banco</p><b id="dinero_banco">$ 0.00</b></div>
                     <div class="dinero-box dinero-total"><p>Total</p><b id="dinero_total">$ 0.00</b></div>
+                </div>
+                <div class="dinero-inicio" id="dinero_inicio" style="display:none;">
+                    <div><span id="dinero_ini_lbl">Empezaste con</span><b id="dinero_ini">$ 0.00</b></div>
+                    <div><span>Plata + cacao en bodega</span><b id="dinero_ahora">$ 0.00</b></div>
+                    <div class="dinero-res"><span id="dinero_res_lbl">Vas ganando</span><b id="dinero_res">$ 0.00</b></div>
+                    <p class="dash-nota" id="dinero_inv_txt"></p>
                 </div>
                 <div class="dinero-btns" id="dinero_btns">
                     <button type="button" class="dash-btn-sec" onclick="abrirDinero('deposito')">⬆️ Deposité al banco</button>
@@ -3560,6 +3571,23 @@ async function guardarUsuarioAdmin(id){
             _dinero = d;
             const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = _fmtD(v); };
             set('dinero_efectivo', d.efectivo); set('dinero_banco', d.banco); set('dinero_total', d.capital);
+            const ini = document.getElementById('dinero_inicio');
+            if (ini) {
+                if (d.capital_inicial !== null && d.capital_inicial !== undefined) {
+                    const cap0 = Number(d.capital_inicial), inv = Number(d.valor_inventario || 0);
+                    const ahora = Number(d.capital || 0) + inv, res = Math.round((ahora - cap0) * 100) / 100;
+                    const f = d.periodo_desde ? new Date(d.periodo_desde).toLocaleDateString('es-EC', { day: 'numeric', month: 'long' }) : '';
+                    document.getElementById('dinero_ini_lbl').textContent = 'Empezaste' + (f ? ' el ' + f : '') + ' con';
+                    set('dinero_ini', cap0); set('dinero_ahora', ahora);
+                    const r = document.getElementById('dinero_res');
+                    document.getElementById('dinero_res_lbl').textContent = res >= 0 ? 'Vas ganando' : 'Vas perdiendo';
+                    r.textContent = _fmtD(Math.abs(res)); r.className = res > 0 ? 'gana' : (res < 0 ? 'pierde' : '');
+                    document.getElementById('dinero_inv_txt').textContent = inv > 0
+                        ? 'Incluye ' + _fmtD(inv) + ' en cacao que todavía no vendes (a lo que te costó).'
+                        : 'No tienes cacao en bodega: todo está en efectivo y banco.';
+                    ini.style.display = '';
+                } else ini.style.display = 'none';
+            }
             const btns = document.getElementById('dinero_btns');
             if (btns) btns.style.display = window.rolUsuario === 'administrador' ? '' : 'none';
             const movs = document.getElementById('dinero_movs');
