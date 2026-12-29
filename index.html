@@ -1673,8 +1673,30 @@ async function manejarSubmitLoginGate(event){
         <!-- ================= PROCESO DE SECADO SECTION ================= -->
         <section id="secado" class="hidden smcacao-section-hidden">
             <h1 class="text-3xl font-bold text-cacao-dark mb-6">Proceso de Secado (A Seco)</h1>
-            
-            <div class="bg-white shadow rounded-lg p-6 max-w-2xl">
+
+            <!-- SECADO EN DOS PASOS: 1) meter a secar  2) anotar lo que salió -->
+            <div class="bg-white shadow rounded-lg p-6 max-w-2xl mb-6" style="border-top:4px solid #B45309">
+                <h2 class="text-xl font-bold text-cacao-dark mb-1">☀️ Paso 1: Meter a secar</h2>
+                <p class="text-sm text-gray-600 mb-4">Anota lo que metes hoy. Sale del inventario y queda <b>en secado</b> con su costo. Cuando esté seco, abajo anotas cuánto salió.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div><label class="block text-sm font-medium text-gray-700">Qué metes</label>
+                        <select id="sec2_origen" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"><option value="baba">Cacao en Baba</option><option value="semi_seco">Cacao Semi Seco</option></select></div>
+                    <div><label class="block text-sm font-medium text-gray-700">Libras</label>
+                        <input type="number" id="sec2_libras" min="0" step="0.01" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border" placeholder="Ej. 1200"></div>
+                    <div><label class="block text-sm font-medium text-gray-700">Fecha</label>
+                        <input type="date" id="sec2_fecha" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"></div>
+                </div>
+                <button type="button" id="sec2_btn" onclick="meterASecar()" class="w-full bg-amber-700 hover:bg-amber-800 text-white font-bold py-3 px-4 rounded shadow mt-4">☀️ Meter a secar</button>
+            </div>
+
+            <div class="bg-white shadow rounded-lg p-6 max-w-2xl mb-6">
+                <h2 class="text-xl font-bold text-cacao-dark mb-1">✅ Paso 2: En secado ahora</h2>
+                <div id="sec2_lista" class="text-sm text-gray-500">Cargando...</div>
+                <div id="sec2_terminados" style="margin-top:14px"></div>
+            </div>
+
+            <details class="max-w-2xl mb-2"><summary class="text-sm font-bold text-gray-600" style="cursor:pointer">⚡ Secado rápido (si ya sabes cuánto salió)</summary>
+            <div class="bg-white shadow rounded-lg p-6 max-w-2xl mt-3">
                 <p class="text-sm text-gray-600 mb-4">
                     Selecciona si vas a meter al proceso de secado <b>Cacao en Baba</b> o <b>Cacao Semi Seco</b>. El sistema descontará el material seleccionado y sumará el peso resultante con su costo acumulado al inventario de Cacao Seco.
                 </p>
@@ -1703,6 +1725,7 @@ async function manejarSubmitLoginGate(event){
                     </button>
                 </form>
             </div>
+            </details>
         <div id="smcacao-history-secado" class="smcacao-history">
 <div class="smcacao-history-title">🌱 Historial de procesos de secado</div>
 <div id="smcacao-history-list-secado" class="smcacao-history-list">
@@ -3447,6 +3470,7 @@ async function guardarUsuarioAdmin(id){
     if(sectionId==='cotizador') renderizarHistorialCotizaciones();
     if(sectionId==='trabajadores'){ try{ cargarTrabajadores(); }catch(e){} }
     if(sectionId==='notas_campo'){ try{ cargarNotasCampo(); }catch(e){} }
+    if(sectionId==='secado'){ try{ cargarSecados(); }catch(e){} try{ const f=document.getElementById('sec2_fecha'); if(f && !f.value) f.value=fechaLocalISO(); }catch(e){} }
     if(sectionId==='gastos'){ try{ cargarGastosDelMes(); }catch(e){} try{ alternarTrabajadorGasto(); }catch(e){} }
     if(sectionId==='cierre_caja') generarCierreCaja();
     if(sectionId==='reportes'){ try{ cargarReportes(); }catch(e){} }
@@ -3610,7 +3634,7 @@ async function guardarUsuarioAdmin(id){
             const ini = document.getElementById('dinero_inicio');
             if (ini) {
                 if (d.capital_inicial !== null && d.capital_inicial !== undefined) {
-                    const cap0 = Number(d.capital_inicial), inv = Number(d.valor_inventario || 0);
+                    const cap0 = Number(d.capital_inicial), enSecado = Number(window.SM_COSTO_EN_SECADO || 0), inv = Number(d.valor_inventario || 0) + enSecado;
                     const ahora = Number(d.capital || 0) + inv, res = Math.round((ahora - cap0) * 100) / 100;
                     const f = d.periodo_desde ? new Date(d.periodo_desde).toLocaleDateString('es-EC', { day: 'numeric', month: 'long' }) : '';
                     document.getElementById('dinero_ini_lbl').textContent = 'Empezaste' + (f ? ' el ' + f : '') + ' con';
@@ -3619,7 +3643,7 @@ async function guardarUsuarioAdmin(id){
                     document.getElementById('dinero_res_lbl').textContent = res >= 0 ? 'Vas ganando' : 'Vas perdiendo';
                     r.textContent = _fmtD(Math.abs(res)); r.className = res > 0 ? 'gana' : (res < 0 ? 'pierde' : '');
                     document.getElementById('dinero_inv_txt').textContent = inv > 0
-                        ? 'Incluye ' + _fmtD(inv) + ' en cacao que todavía no vendes (a lo que te costó).'
+                        ? 'Incluye ' + _fmtD(inv) + ' en cacao que todavía no vendes (a lo que te costó)' + (enSecado > 0 ? ', de eso ' + _fmtD(enSecado) + ' está en secado.' : '.')
                         : 'No tienes cacao en bodega: todo está en efectivo y banco.';
                     ini.style.display = '';
                 } else ini.style.display = 'none';
@@ -3640,7 +3664,7 @@ async function guardarUsuarioAdmin(id){
         async function cargarDinero() {
             if (!supabaseClient || !perfilUsuario?.empresa_id) return;
             try {
-                const { data, error } = await supabaseClient.rpc('resumen_dinero');
+                const [{ data, error }] = await Promise.all([supabaseClient.rpc('resumen_dinero'), cargarCostoEnSecado()]);
                 if (error) throw error;
                 pintarDinero(data);
             } catch (e) { console.error('No se pudo cargar efectivo y banco:', e); }
@@ -5078,6 +5102,160 @@ async function guardarUsuarioAdmin(id){
             } finally {
                 if(btn){ btn.disabled = false; btn.textContent = oldText; }
             }
+        }
+
+
+        // ============ SECADO EN DOS PASOS ============
+        // Paso 1 saca el cacao del inventario (el más antiguo primero) y lo deja en procesos_secado "en secado"
+        // (cantidad_salida vacía). Paso 2 anota lo que salió: crea el lote de seco con el costo de lo que entró.
+        // El costo y los lotes usados se guardan en "notas" (JSON) para poder devolverlos si se cancela.
+        const NOMBRE_ORIGEN = { baba: 'baba', semi_seco: 'semi seco' };
+        function leerDatosSecado(p) { try { return JSON.parse(p.notas || '{}') || {}; } catch (e) { return {}; } }
+        async function cargarCostoEnSecado() {
+            window.SM_COSTO_EN_SECADO = 0;
+            if (!supabaseClient || !perfilUsuario?.empresa_id) return 0;
+            try {
+                const { data } = await supabaseClient.from('procesos_secado').select('notas').eq('empresa_id', perfilUsuario.empresa_id).is('cantidad_salida', null);
+                window.SM_COSTO_EN_SECADO = (data || []).reduce((t, p) => t + Number(leerDatosSecado(p).costo || 0), 0);
+            } catch (e) {}
+            return window.SM_COSTO_EN_SECADO;
+        }
+        // Revisa el rendimiento. Devuelve false si no se debe guardar.
+        function rendimientoAceptable(origen, entrada, salida) {
+            if (salida >= entrada) { mostrarToast(`No puede salir ${salida} lb de seco de solo ${entrada} lb de ${NOMBRE_ORIGEN[origen]}.`, 'error'); return false; }
+            const r = salida / entrada * 100;
+            const [minR, maxR] = origen === 'baba' ? [25, 45] : [70, 98];
+            const [minD, maxD] = origen === 'baba' ? [15, 55] : [50, 99];
+            if (r < minD || r > maxD) {
+                let sug = '';
+                for (const f of [10, 100, 1000, 0.1, 0.01]) { const x = r * f; if (x >= minR && x <= maxR) { sug = ` ¿Quisiste decir ${(Math.round(salida * f * 100) / 100).toLocaleString('es-EC')} lb? Escríbelo sin puntos de miles.`; break; } }
+                mostrarToast(`No se puede guardar: ${entrada.toLocaleString('es-EC')} lb de ${NOMBRE_ORIGEN[origen]} → ${salida.toLocaleString('es-EC')} lb de seco es ${r.toFixed(1)}%, imposible (lo normal es ${minR}–${maxR}%).${sug}`, 'error');
+                return false;
+            }
+            if (r < minR || r > maxR) return confirm(`Rendimiento de ${r.toFixed(1)}%, fuera de lo normal (${minR}–${maxR}%).\n\n¿Está bien así?`);
+            return true;
+        }
+
+        async function meterASecar() {
+            const origen = document.getElementById('sec2_origen').value;
+            const libras = parseFloat(document.getElementById('sec2_libras').value) || 0;
+            const fecha = document.getElementById('sec2_fecha').value || fechaLocalISO();
+            if (!(libras > 0)) return mostrarToast('Escribe cuántas libras metes a secar.', 'error');
+            if (!supabaseClient || !dbUsuario || !perfilUsuario?.empresa_id) return mostrarToast('❌ No hay una sesión válida.', 'error');
+            if (libras > Number(bd_inventario[origen]?.libras || 0) + 0.0001) return mostrarToast(`Solo tienes ${Number(bd_inventario[origen]?.libras || 0).toFixed(2)} lb de ${NOMBRE_ORIGEN[origen]} en inventario.`, 'error');
+            const btn = document.getElementById('sec2_btn'); const old = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Guardando...';
+            const consumidos = []; let almacenId = null, productoId = null;
+            try {
+                almacenId = await obtenerAlmacenId(); productoId = await obtenerProductoId(origen);
+                const lotes = await obtenerLotesDisponibles(productoId, almacenId);
+                let restante = libras, costo = 0;
+                for (const lote of lotes) {
+                    if (restante <= 0.0001) break;
+                    const tomar = Math.min(restante, Number(lote.cantidad));
+                    const { error } = await supabaseClient.rpc('ajustar_inventario', { p_almacen_id: almacenId, p_producto_id: productoId, p_lote_id: lote.lote_id, p_cantidad: tomar, p_tipo: 'salida', p_costo: lote.costo_unitario || 0, p_notas: 'Metido a secar' });
+                    if (error) throw error;
+                    consumidos.push({ lote_id: lote.lote_id, cantidad: tomar, costo: Number(lote.costo_unitario || 0) });
+                    costo += tomar * Number(lote.costo_unitario || 0); restante -= tomar;
+                }
+                if (restante > 0.0001) throw new Error('No hay suficiente inventario en la nube.');
+                const { error: e2 } = await supabaseClient.from('procesos_secado').insert({
+                    empresa_id: perfilUsuario.empresa_id, lote_origen_id: consumidos[0]?.lote_id || null, cantidad_entrada: libras,
+                    fecha, usuario_id: dbUsuario.id, notas: JSON.stringify({ origen, costo: Math.round(costo * 100) / 100, almacen_id: almacenId, producto_id: productoId, lotes: consumidos })
+                });
+                if (e2) throw e2;
+                registrarMovimiento('secado', origen, -libras, costo, `Metido a secar: ${libras.toFixed(2)} lb de ${NOMBRE_ORIGEN[origen]}`);
+                guardarDatos();
+                document.getElementById('sec2_libras').value = '';
+                mostrarToast(`☀️ ${libras.toFixed(2)} lb de ${NOMBRE_ORIGEN[origen]} en secado. Cuando esté seco, anota cuánto salió.`);
+            } catch (e) {
+                if (consumidos.length) { await revertirSalidasInventario(consumidos, productoId, almacenId); }
+                mostrarToast(`❌ No se pudo guardar: ${e.message || e}.${consumidos.length ? ' Se devolvió el cacao al inventario.' : ''}`, 'error');
+            } finally {
+                btn.disabled = false; btn.textContent = old;
+                try { await sincronizarInventarioDesdeSupabase(); } catch (e) {}
+                cargarSecados();
+            }
+        }
+
+        async function cargarSecados() {
+            const box = document.getElementById('sec2_lista'); if (!box || !supabaseClient || !perfilUsuario?.empresa_id) return;
+            const emp = perfilUsuario.empresa_id;
+            const [a, b] = await Promise.all([
+                supabaseClient.from('procesos_secado').select('*').eq('empresa_id', emp).is('cantidad_salida', null).order('fecha', { ascending: true }),
+                supabaseClient.from('procesos_secado').select('*').eq('empresa_id', emp).not('cantidad_salida', 'is', null).order('created_at', { ascending: false }).limit(8)
+            ]);
+            if (a.error) { box.innerHTML = `<p class="text-red-600">No se pudo cargar: ${escapeHtml(a.error.message)}</p>`; return; }
+            const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+            const enProceso = a.data || [];
+            window.SM_COSTO_EN_SECADO = enProceso.reduce((t, p) => t + Number(leerDatosSecado(p).costo || 0), 0);
+            box.innerHTML = !enProceso.length ? '<p class="text-gray-500">No hay nada secándose. 👍</p>' : enProceso.map(p => {
+                const d = leerDatosSecado(p), dias = Math.max(0, Math.round((hoy - new Date(p.fecha + 'T00:00:00')) / 86400000));
+                const ent = Number(p.cantidad_entrada), est = d.origen === 'semi_seco' ? [0.70, 0.98] : [0.25, 0.45];
+                return `<div style="border:1px solid #F3E3C3;background:#FFFBF2;border-radius:10px;padding:12px;margin-top:10px">
+                    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${ent.toLocaleString('es-EC', { maximumFractionDigits: 2 })} lb de ${NOMBRE_ORIGEN[d.origen] || 'cacao'}</b><span class="text-gray-500">${new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'short' })} · ${dias} día${dias === 1 ? '' : 's'} secando</span></div>
+                    <div class="text-xs text-gray-500" style="margin-top:2px">Costo: $${Number(d.costo || 0).toFixed(2)} ($${(Number(d.costo || 0) / ent).toFixed(4)}/lb) · Debería salir entre ${Math.round(ent * est[0])} y ${Math.round(ent * est[1])} lb de seco</div>
+                    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                        <input type="number" min="0" step="0.01" id="sec2_sal_${p.id}" placeholder="Libras de seco que salieron" class="rounded-md border-gray-300 shadow-sm p-2 border" style="flex:1;min-width:180px">
+                        <button type="button" onclick="terminarSecado('${p.id}', this)" class="bg-green-700 hover:bg-green-800 text-white font-bold px-4 py-2 rounded">✅ Terminar</button>
+                        <button type="button" onclick="cancelarSecado('${p.id}', this)" class="text-red-700 font-bold px-3 py-2 rounded" style="border:1px solid #FCA5A5;background:#fff">Cancelar</button>
+                    </div></div>`;
+            }).join('') + (enProceso.length > 1 ? `<p class="text-xs text-gray-500" style="margin-top:8px">En secado: ${enProceso.reduce((t, p) => t + Number(p.cantidad_entrada), 0).toLocaleString('es-EC', { maximumFractionDigits: 2 })} lb · $${window.SM_COSTO_EN_SECADO.toFixed(2)}</p>` : '');
+            const term = b.data || [];
+            document.getElementById('sec2_terminados').innerHTML = !term.length ? '' : `<div class="text-xs font-bold text-gray-500" style="text-transform:uppercase;letter-spacing:.04em">Últimos secados terminados</div>` + term.map(p => {
+                const d = leerDatosSecado(p), r = Number(p.rendimiento || 0), sal = Number(p.cantidad_salida || 0);
+                const [minR, maxR] = d.origen === 'semi_seco' ? [70, 98] : [25, 45];
+                return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #F1F1F1;font-size:13px;flex-wrap:wrap"><span>${new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'short' })} · ${Number(p.cantidad_entrada).toLocaleString('es-EC')} lb ${NOMBRE_ORIGEN[d.origen] || ''} → ${sal.toLocaleString('es-EC')} lb seco</span><span style="font-weight:700;color:${r < minR || r > maxR ? '#B45309' : '#166534'}">${r.toFixed(1)}% · costo $${sal > 0 ? (Number(d.costo || 0) / sal).toFixed(4) : '0'}/lb</span></div>`;
+            }).join('');
+        }
+
+        async function terminarSecado(id, btn) {
+            const salida = parseFloat(document.getElementById('sec2_sal_' + id)?.value) || 0;
+            if (!(salida > 0)) return mostrarToast('Escribe cuántas libras de seco salieron.', 'error');
+            const { data: p, error } = await supabaseClient.from('procesos_secado').select('*').eq('id', id).maybeSingle();
+            if (error || !p) return mostrarToast('No se encontró ese secado. Recarga la página.', 'error');
+            if (p.cantidad_salida !== null) { cargarSecados(); return mostrarToast('Ese secado ya estaba terminado.', 'error'); }
+            const d = leerDatosSecado(p), ent = Number(p.cantidad_entrada);
+            if (!rendimientoAceptable(d.origen, ent, salida)) return;
+            btn.disabled = true; const old = btn.textContent; btn.textContent = '⏳';
+            // 1) se marca terminado primero (así dos clics no crean dos lotes)
+            const rend = Math.round(salida / ent * 10000) / 100;
+            const { data: marcado, error: e1 } = await supabaseClient.from('procesos_secado').update({ cantidad_salida: salida, merma: Math.round((ent - salida) * 100) / 100, rendimiento: rend })
+                .eq('id', id).is('cantidad_salida', null).select('id');
+            if (e1 || !marcado?.length) { btn.disabled = false; btn.textContent = old; cargarSecados(); return mostrarToast('No se pudo terminar: ' + (e1?.message || 'ya estaba terminado.'), 'error'); }
+            try {
+                const almacenId = await obtenerAlmacenId(), productoSecoId = await obtenerProductoId('seco');
+                const costoLb = Number((Number(d.costo || 0) / salida).toFixed(4));
+                const lote = await crearLote(productoSecoId, salida, costoLb, 'SEC', `Secado: ${ent.toFixed(2)} lb de ${NOMBRE_ORIGEN[d.origen]} → ${salida.toFixed(2)} lb de seco`);
+                const { error: e2 } = await supabaseClient.rpc('ajustar_inventario', { p_almacen_id: almacenId, p_producto_id: productoSecoId, p_lote_id: lote, p_cantidad: salida, p_tipo: 'entrada', p_costo: costoLb, p_notas: `Secado desde ${NOMBRE_ORIGEN[d.origen]}` });
+                if (e2) throw e2;
+                await supabaseClient.from('procesos_secado').update({ lote_destino_id: lote }).eq('id', id);
+                registrarMovimiento('secado', 'seco', salida, Number(d.costo || 0), `Secado terminado: ${ent.toFixed(2)} lb → ${salida.toFixed(2)} lb de seco (${rend.toFixed(1)}%)`);
+                guardarDatos();
+                mostrarToast(`✅ Entraron ${salida.toFixed(2)} lb de seco a $${costoLb.toFixed(4)}/lb. Rendimiento ${rend.toFixed(1)}%.`);
+            } catch (e) {
+                await supabaseClient.from('procesos_secado').update({ cantidad_salida: null, merma: null, rendimiento: null }).eq('id', id);
+                mostrarToast('❌ No se pudo terminar el secado: ' + (e.message || e) + '. Sigue en secado; inténtalo otra vez.', 'error');
+            } finally {
+                try { await sincronizarInventarioDesdeSupabase(); } catch (e) {}
+                cargarSecados();
+            }
+        }
+
+        async function cancelarSecado(id, btn) {
+            const { data: p } = await supabaseClient.from('procesos_secado').select('*').eq('id', id).maybeSingle();
+            if (!p || p.cantidad_salida !== null) { cargarSecados(); return; }
+            const d = leerDatosSecado(p);
+            if (!confirm(`¿Cancelar este secado? Las ${Number(p.cantidad_entrada).toFixed(2)} lb de ${NOMBRE_ORIGEN[d.origen]} vuelven al inventario.`)) return;
+            btn.disabled = true;
+            const { data: borrado, error } = await supabaseClient.from('procesos_secado').delete().eq('id', id).is('cantidad_salida', null).select('id');
+            if (error || !borrado?.length) { btn.disabled = false; return mostrarToast('No se pudo cancelar: ' + (error?.message || 'ya cambió.'), 'error'); }
+            const almacenId = d.almacen_id || await obtenerAlmacenId(), productoId = d.producto_id || await obtenerProductoId(d.origen);
+            await revertirSalidasInventario(d.lotes || [], productoId, almacenId);
+            registrarMovimiento('secado', d.origen, Number(p.cantidad_entrada), Number(d.costo || 0), 'Secado cancelado: volvió al inventario');
+            guardarDatos();
+            mostrarToast('Secado cancelado. El cacao volvió al inventario.');
+            try { await sincronizarInventarioDesdeSupabase(); } catch (e) {}
+            cargarSecados();
         }
 
         // La cantidad puede ir en libras o quintales, y el precio por quintal o por libra (por separado):
