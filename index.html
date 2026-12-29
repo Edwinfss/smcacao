@@ -1263,7 +1263,10 @@ async function manejarSubmitLoginGate(event){
                     <h1 class="dash-titulo">Resumen del negocio</h1>
                     <p id="dash_periodo" class="dash-periodo"></p>
                 </div>
-                <button id="btn_nuevo_periodo" onclick="abrirModalPeriodo()" style="display:none;" class="dash-btn-sec">🔄 Empezar período nuevo</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button id="btn_avisos" onclick="activarAvisosCelular()" style="display:none;" class="dash-btn-sec">🔔 Activar avisos</button>
+                    <button id="btn_nuevo_periodo" onclick="abrirModalPeriodo()" style="display:none;" class="dash-btn-sec">🔄 Empezar período nuevo</button>
+                </div>
             </div>
             <div id="avisoRespaldo" style="display:none;background:#FEF3C7;border:1px solid #FCD34D;border-radius:10px;padding:10px 14px;margin:-10px 0 18px;font-size:13px;color:#92400E;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                 <span id="avisoRespaldoTexto"></span>
@@ -5106,6 +5109,64 @@ async function guardarUsuarioAdmin(id){
             }
         }
 
+
+
+        // ============ AVISOS AL CELULAR (Web Push) ============
+        // El dueño los activa una vez en cada celular. Le llegan: notas nuevas de SM Notas (y si pagaron de más),
+        // ventas, cobros y los resúmenes de los agentes. En iPhone solo funciona con la app instalada (iOS 16.4 o más).
+        const avisosSoportados = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+        const claveABytes = b64 => { const p = '='.repeat((4 - b64.length % 4) % 4); const r = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+        async function estadoAvisos() {
+            const btn = document.getElementById('btn_avisos'); if (!btn) return;
+            if (window.rolUsuario !== 'administrador') { btn.style.display = 'none'; return; }
+            btn.style.display = '';
+            if (!avisosSoportados()) { btn.textContent = '🔔 Avisos'; return; }
+            try {
+                const reg = await navigator.serviceWorker.getRegistration();
+                const sub = reg ? await reg.pushManager.getSubscription() : null;
+                btn.textContent = sub && Notification.permission === 'granted' ? '🔔 Avisos activos ✓' : '🔔 Activar avisos';
+            } catch (e) {}
+        }
+        async function activarAvisosCelular() {
+            const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const instalada = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (esIOS && !instalada) return mostrarToast('En iPhone primero instala la app: en Safari toca Compartir ⬆️ → "Agregar a inicio", y ábrela desde el ícono.', 'error');
+            if (!avisosSoportados()) return mostrarToast('Este navegador no permite avisos. Usa Chrome en Android o la app instalada en iPhone.', 'error');
+            const btn = document.getElementById('btn_avisos'); const old = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Activando...';
+            try {
+                const reg = await navigator.serviceWorker.getRegistration() || await navigator.serviceWorker.register('sw.js');
+                const yaSub = await reg.pushManager.getSubscription();
+                if (yaSub && Notification.permission === 'granted') {
+                    if (confirm('Los avisos ya están activos en este celular.\n\nAceptar = mandar un aviso de prueba\nCancelar = apagar los avisos aquí')) {
+                        await supabaseClient.functions.invoke('push-avisos', { body: { accion: 'prueba' } });
+                        mostrarToast('Aviso de prueba enviado. Debe llegarte en unos segundos.');
+                    } else {
+                        await supabaseClient.from('push_suscripciones').delete().eq('endpoint', yaSub.endpoint);
+                        await yaSub.unsubscribe();
+                        mostrarToast('Avisos apagados en este celular.');
+                    }
+                    return;
+                }
+                const permiso = await Notification.requestPermission();
+                if (permiso !== 'granted') throw new Error('No diste permiso de notificaciones. Actívalo en los ajustes del celular para esta app.');
+                const { data: k, error: ek } = await supabaseClient.functions.invoke('push-avisos', { body: { accion: 'clave' } });
+                if (ek || !k?.clave) throw new Error('El servidor de avisos todavía no está listo.');
+                const sub = yaSub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveABytes(k.clave) });
+                const j = sub.toJSON();
+                const { error } = await supabaseClient.from('push_suscripciones').upsert({
+                    empresa_id: perfilUsuario.empresa_id, usuario_id: dbUsuario.id, endpoint: j.endpoint,
+                    p256dh: j.keys.p256dh, auth: j.keys.auth, dispositivo: navigator.userAgent.slice(0, 150)
+                }, { onConflict: 'endpoint' });
+                if (error) throw error;
+                await supabaseClient.functions.invoke('push-avisos', { body: { accion: 'prueba' } });
+                mostrarToast('🔔 Avisos activados. Te llegó un aviso de prueba.');
+            } catch (e) {
+                mostrarToast('❌ No se pudieron activar los avisos: ' + (e.message || e), 'error');
+            } finally {
+                btn.disabled = false; btn.textContent = old; estadoAvisos();
+            }
+        }
+        (function esperarSesionAvisos() { let n = 0; const t = setInterval(() => { n++; if (window.rolUsuario) { clearInterval(t); estadoAvisos(); } else if (n > 60) clearInterval(t); }, 500); })();
 
         // ============ ENLACES DIRECTOS (index.html#secado, #notas_campo, #cxc…) ============
         // La Oficina de agentes abre la app en la sección donde hay que corregir algo.

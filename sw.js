@@ -3,7 +3,7 @@
    - Íconos y archivos propios se guardan en el celular.
    - La base de datos (Supabase) y todo lo de otros sitios NUNCA se guarda: siempre va por internet.
    - SM Notas (/notas/) tiene su propio service worker. */
-const CACHE = 'smcacao-v1';
+const CACHE = 'smcacao-v2';
 const ARCHIVOS = ['./index.html', './oficina.html', './manifest.json', './manifest-oficina.json', './instalar.js',
   './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon-32.png'];
 
@@ -33,4 +33,22 @@ self.addEventListener('fetch', e => {
     const red = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => guardado);
     return guardado || red;
   })));
+});
+
+// ---- Avisos al celular (los manda la función push-avisos de Supabase) ----
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'SM CACAO', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'SM CACAO', {
+    body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag,
+    icon: 'icon-192.png', badge: 'icon-maskable-192.png', data: { url: d.url || './index.html?app=1' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const destino = new URL(e.notification.data?.url || './index.html?app=1', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    const w = ws.find(x => x.url.split('#')[0].split('?')[0] === destino.split('#')[0].split('?')[0]);
+    if (w) { w.focus(); return w.navigate ? w.navigate(destino) : null; }
+    return clients.openWindow(destino);
+  }));
 });
