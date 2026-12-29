@@ -1273,6 +1273,10 @@ async function manejarSubmitLoginGate(event){
                 <span id="avisoNotasCampoTexto"></span>
                 <button onclick="showSection('notas_campo')" style="background:#7A4B00;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px;font-size:12px;">📝 Revisar</button>
             </div>
+            <div id="avisoCobranza" style="display:none;background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px 14px;margin:-8px 0 18px;font-size:13px;color:#991B1B;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <span id="avisoCobranzaTexto"></span>
+                <button onclick="showSection('cxc')" style="background:#991B1B;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px;font-size:12px;">📲 Cobrar</button>
+            </div>
             <div id="avisoAsistencia" style="display:none;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 14px;margin:-8px 0 18px;font-size:13px;color:#1E3A8A;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                 <span id="avisoAsistenciaTexto"></span>
                 <button onclick="showSection('trabajadores')" style="background:#1E3A8A;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px;font-size:12px;">👷 Marcar ahora</button>
@@ -3781,6 +3785,7 @@ async function guardarUsuarioAdmin(id){
         }
 
         function actualizarDashboard() {
+            try { actualizarAvisoCobranza(); } catch (e) {}
             const totalLibras = bd_inventario.seco.libras + bd_inventario.semi_seco.libras + bd_inventario.baba.libras;
             const gananciaBruta = finanzas.total_ingresos_ventas - finanzas.total_costo_ventas;
             const gananciaNeta = gananciaBruta - finanzas.total_gastos;
@@ -5247,7 +5252,7 @@ async function guardarUsuarioAdmin(id){
                         cliente: (cliente && cliente.toLowerCase() !== 'sin nombre') ? cliente : 'Cliente sin nombre',
                         monto_inicial: totalVenta, saldo: totalVenta,
                         desc: `Venta a crédito: ${librasAVender.toFixed(2)} lbs de ${nombreProducto(tipo)}`,
-                        fecha: new Date().toLocaleDateString(), venta_id: ventaId
+                        fecha: new Date().toLocaleDateString(), fecha_iso: (document.getElementById('fecha_venta')?.value || fechaLocalISO()), venta_id: ventaId
                     });
                     try { renderizarTarjetasCxC(); } catch (e) {}
                 }
@@ -5405,7 +5410,7 @@ async function guardarUsuarioAdmin(id){
                 return;
             }
 
-            bd_cxc.push({ id: id_counter++, cliente, monto_inicial: monto, saldo: monto, desc, fecha: new Date().toLocaleDateString() });
+            bd_cxc.push({ id: id_counter++, cliente, monto_inicial: monto, saldo: monto, desc, fecha: new Date().toLocaleDateString(), fecha_iso: fechaLocalISO() });
             guardarDatos();
             document.getElementById('form-cxc').reset();
             renderizarTarjetasCxC();
@@ -5431,11 +5436,59 @@ async function guardarUsuarioAdmin(id){
                         <span class="text-sm font-medium text-blue-800">Saldo:</span>
                         <span class="text-xl font-bold text-blue-600">$${Number(item.saldo).toFixed(2)}</span>
                     </div>
+                    ${(()=>{ const d = diasDeuda(item); return d===null ? '' : `<p class="text-sm mb-3" style="font-weight:700;color:${d>DIAS_COBRANZA?'#B91C1C':'#6B7280'}">${d>DIAS_COBRANZA?'⏰ ':''}Debe hace ${d} día${d===1?'':'s'}</p>`; })()}
+                    <button onclick="cobrarPorWhatsApp(${item.id})" class="w-full font-medium py-2 rounded mb-2" style="background:#25D366;color:#fff">
+                        📲 Cobrar por WhatsApp
+                    </button>
                     <button onclick="abrirModalAbono(${item.id}, 'cxc')" class="w-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-medium py-2 rounded">
                         Registrar Abono
                     </button>
                 </div>
             `).join('');
+        }
+
+        // ============ COBRANZA ============
+        // Cuántos días lleva una cuenta por cobrar. Usa fecha_iso (nuevas) o la fecha "dd/mm/aaaa" (viejas).
+        const DIAS_COBRANZA = 7;
+        function diasDeuda(item) {
+            let f = null;
+            if (item.fecha_iso) f = new Date(item.fecha_iso + 'T00:00:00');
+            else { const m = String(item.fecha || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) f = new Date(+m[3], +m[2] - 1, +m[1]); }
+            if (!f || isNaN(f)) return null;
+            const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+            return Math.max(0, Math.round((hoy - f) / 86400000));
+        }
+        function actualizarAvisoCobranza() {
+            const box = document.getElementById('avisoCobranza'); if (!box) return;
+            const viejas = bd_cxc.filter(c => c.saldo > 0.004 && (diasDeuda(c) || 0) > DIAS_COBRANZA);
+            if (!viejas.length) { box.style.display = 'none'; return; }
+            const total = viejas.reduce((t, c) => t + Number(c.saldo || 0), 0);
+            document.getElementById('avisoCobranzaTexto').innerHTML = viejas.length === 1
+                ? `⏰ <b>${escapeHtml(String(viejas[0].cliente||""))}</b> te debe <b>$${total.toFixed(2)}</b> hace ${diasDeuda(viejas[0])} días.`
+                : `⏰ <b>${viejas.length} clientes</b> te deben <b>$${total.toFixed(2)}</b> hace más de ${DIAS_COBRANZA} días.`;
+            box.style.display = 'flex';
+        }
+        // Abre WhatsApp con el mensaje de cobro listo. El teléfono se pide una vez y se guarda en la cuenta.
+        async function cobrarPorWhatsApp(id) {
+            const item = bd_cxc.find(c => c.id === id); if (!item) return;
+            let tel = item.telefono || '';
+            if (!tel && supabaseClient && perfilUsuario?.empresa_id) {
+                try { const { data } = await supabaseClient.from('clientes').select('telefono').eq('empresa_id', perfilUsuario.empresa_id).ilike('nombre', item.cliente).maybeSingle(); tel = data?.telefono || ''; } catch (e) {}
+            }
+            if (!tel) {
+                const r = prompt(`Celular de ${item.cliente} (ej. 0991234567).\nDéjalo vacío para elegir el contacto en WhatsApp.`, '');
+                if (r === null) return;
+                tel = r.trim();
+                if (tel) { item.telefono = tel; guardarDatos(); }
+            }
+            let num = tel.replace(/\D/g, '');
+            if (num.startsWith('0')) num = '593' + num.slice(1);      // Ecuador
+            else if (num.length === 9) num = '593' + num;
+            const d = diasDeuda(item);
+            const nombre = String(item.cliente || '').split(' ')[0];
+            const texto = `Buenos días ${nombre}, le saluda SM CACAO. Le recordamos que tiene un saldo pendiente de $${Number(item.saldo).toFixed(2)}`
+                + (d ? ` desde hace ${d} día${d === 1 ? '' : 's'}` : '') + ` (${item.desc}). ¿Cuándo nos puede cancelar? Muchas gracias.`;
+            window.open(`https://wa.me/${num}?text=${encodeURIComponent(texto)}`, '_blank');
         }
 
         function registrarCxP() {
