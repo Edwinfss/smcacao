@@ -573,7 +573,7 @@ async function datosRango(d1, d2) {   // d1..d2 inclusive (fechas locales)
     sb.from('ventas').select('id,fecha,total,cobrado,saldo,estado,detalle_ventas(cantidad,costo_unitario,precio_unitario,productos(nombre))').gte('fecha', desde).lt('fecha', hasta),
     sb.from('gastos').select('categoria,descripcion,monto,fecha').gte('fecha', desde).lt('fecha', hasta),
     sb.from('notas_compra').select('numero,fecha,estado,tipo,total,pagado,libras_netas,precio_lb,proveedor_nombre').gte('fecha', d1).lte('fecha', d2).neq('estado', 'anulada'),
-    sb.from('procesos_secado').select('fecha,cantidad_entrada,cantidad_salida').gte('fecha', desde).lt('fecha', hasta)
+    sb.from('procesos_secado').select('fecha,cantidad_entrada,cantidad_salida').not('cantidad_salida', 'is', null).gte('fecha', d1).lte('fecha', d2)
   ]);
   const cs = (compras || []).filter(c => c.estado !== 'anulada'), vs = (ventas || []).filter(v => v.estado !== 'anulada');
   let porProd = {};
@@ -588,7 +588,7 @@ async function datosRango(d1, d2) {   // d1..d2 inclusive (fechas locales)
   const ent = sumar(secados, 'cantidad_entrada'), sal = sumar(secados, 'cantidad_salida');
   return { cs, vs, gastos: gastos || [], notas: notas || [], porProd, totalCompras: sumar(cs, 'total'), debe: sumar(cs, 'saldo'),
     totalVentas: sumar(vs, 'total'), lbVend, costoV, totalGastos: sumar(gastos, 'monto'), lbBaba, precioBaba,
-    rend: ent && sal ? ent / sal : 0 };
+    rend: ent && sal ? ent / sal : 0, lbSecadoEnt: ent, lbSecadoSal: sal };
 }
 async function configCalc() {
   const { data } = await sb.from('negocio_estado').select('estado').eq('negocio_codigo', 'SM-CACAO').maybeSingle();
@@ -783,11 +783,12 @@ async function agentePrecios(a, dia) {
 async function agenteCuentas(a, dia) {
   const d1 = diaMas(dia, -6);
   await paso(a, `Saco las cuentas de la semana (${fmtDia(d1)} al ${fmtDia(dia)}) 📊`, 'semana(' + d1 + '..' + dia + ')');
-  const [w, cc, inv] = await Promise.all([datosRango(d1, dia), configCalc(), inventarioSeco()]);
+  const [w, cc, inv, w0] = await Promise.all([datosRango(d1, dia), configCalc(), inventarioSeco(), datosRango(diaMas(d1, -7), diaMas(d1, -1))]);
   kpi('k-inv', (inv.total / 100).toFixed(2) + ' qq', `listo ${(inv.seco / 100).toFixed(2)} · por secar ${(inv.futuro / 100).toFixed(2)}`);
   await paso(a, `Compras de la semana: <b>${m(w.totalCompras)}</b>.`, 'compras = ' + w.totalCompras.toFixed(2));
   await paso(a, `Ventas: <b>${m(w.totalVentas)}</b> · gastos: <b>${m(w.totalGastos)}</b>.`, 'ventas - costo - gastos');
   const ganBruta = w.totalVentas - w.costoV, ganNeta = ganBruta - w.totalGastos;
+  const ganNeta0 = w0.totalVentas - w0.costoV - w0.totalGastos;
   const qqVend = w.lbVend / 100, gastoQq = qqVend > 0 ? w.totalGastos / qqVend : 0;
   const conv = w.rend || Number(cc.conversion) || 3.64;
   const exp = Number(cc.exportador_qq) || 0;
@@ -819,10 +820,53 @@ async function agenteCuentas(a, dia) {
       (exp ? `<br>Vendiéndolo a ${m(exp)}: recibes ${m(venta)} y ganas <b>${m(gan)}</b> (${m(gan / qq)} por quintal).` : '') +
       `<br><span class="sub">Cuando termines de secar, registra el secado en SM CACAO para ver el rendimiento real.</span></div>`;
   })() : '') };
+  // ---- resumen para compartir (WhatsApp / PDF) ----
+  const flecha = (x, y) => y ? (x > y ? '⬆️' : x < y ? '⬇️' : '➡️') : '';
+  const prodTxt = Object.entries(w.porProd).map(([k, v]) => `${lb(v)} lb ${k.replace(/^Cacao (en )?/i, '').toLowerCase()}`).join(', ');
+  const R = [
+    ['🛒 Compras', m(w.totalCompras) + (prodTxt ? ` (${prodTxt})` : ''), m(w0.totalCompras), flecha(w.totalCompras, w0.totalCompras)],
+    ['🚚 Ventas', m(w.totalVentas) + (w.lbVend ? ` (${(w.lbVend / 100).toFixed(2)} qq)` : ''), m(w0.totalVentas), flecha(w.totalVentas, w0.totalVentas)],
+    ['🧾 Gastos', m(w.totalGastos), m(w0.totalGastos), flecha(w.totalGastos, w0.totalGastos)],
+    ['💰 Ganancia', m(ganNeta), m(ganNeta0), flecha(ganNeta, ganNeta0)],
+    ['☀️ Secado', w.lbSecadoEnt ? `${lb(w.lbSecadoEnt)} lb → ${lb(w.lbSecadoSal)} lb de seco (${(w.lbSecadoSal / w.lbSecadoEnt * 100).toFixed(1)}%)` : 'sin secados terminados', w0.lbSecadoSal ? lb(w0.lbSecadoSal) + ' lb' : '—', ''],
+    ['🌱 Tacho promedio', w.precioBaba ? m(w.precioBaba * 50) : '—', w0.precioBaba ? m(w0.precioBaba * 50) : '—', '']
+  ];
+  const titulo = `SM CACAO · Resumen de la semana ${fmtDia(d1)} al ${fmtDia(dia)}`;
+  const texto = `*${titulo}*\n\n` + R.map(([k, v, ant, fl]) => `${k}: *${v}* ${fl}${ant && ant !== '—' ? ` (antes ${ant})` : ''}`).join('\n') +
+    `\n\n📦 Cacao en bodega: ${(inv.total / 100).toFixed(2)} qq (listo ${(inv.seco / 100).toFixed(2)} + por secar ${(inv.futuro / 100).toFixed(2)})` +
+    (exp ? `\n🎯 Tacho recomendado próxima semana: ${m(recT)} (máximo ${m(maxT)})` : '');
+  window.RESUMEN_SEMANA = { titulo, texto, filas: R, inv, exp, recT, maxT };
+  ESTADO[a.id].informe += `
+    <div class="item verde"><b class="t">📤 Resumen para compartir</b>Comparado con la semana anterior (${fmtDia(diaMas(d1, -7))} al ${fmtDia(diaMas(d1, -1))}):
+      ${R.map(([k, v, ant, fl]) => `<div class="linea"><span>${k}</span><b>${v} ${fl}</b></div>`).join('')}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <a class="btn" style="background:#25D366;text-decoration:none;padding:7px 12px;font-size:13px" target="_blank" href="https://wa.me/?text=${encodeURIComponent(texto)}">📲 Mandar por WhatsApp</a>
+        <button class="btn sec" style="padding:7px 12px;font-size:13px" onclick="imprimirResumen()">🖨️ Guardar en PDF</button>
+      </div></div>`;
   chips(a.id, [`💰 ${m(ganNeta)}`, exp ? `🎯 tacho ${m(recT)}` : '🎯 sin precio']);
   ponerEstado(a.id, avisos.some(x => x[0] === 'rojo') ? 'alerta' : 'listo', `Cuentas listas: esta semana ${ganNeta >= 0 ? 'ganaste' : 'perdiste'} <b>${m(Math.abs(ganNeta))}</b>. Tócame.`);
   pantalla(a.id, 'cuentas listas ✓');
   bitacora(a.nombre, `Cuentas de la semana: ganancia ${m(ganNeta)}${exp ? `, tacho recomendado ${m(recT)}` : ''}.`);
+}
+
+
+// Abre el resumen en una hoja limpia para imprimir o "Guardar como PDF".
+function imprimirResumen() {
+  const r = window.RESUMEN_SEMANA; if (!r) return;
+  const w = window.open('', '_blank'); if (!w) return alert('Permite las ventanas emergentes para guardar el PDF.');
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(r.titulo)}</title>
+    <style>body{font-family:system-ui,Arial,sans-serif;max-width:640px;margin:30px auto;color:#2B1A12;padding:0 16px}h1{font-size:20px;margin:0 0 4px}
+    .sub{color:#7A6A5A;font-size:13px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #E9DFCF}
+    th{background:#F8F4EC;font-size:12px;text-transform:uppercase;letter-spacing:.04em}td.n{text-align:right;white-space:nowrap}.pie{margin-top:16px;font-size:14px;line-height:1.6}
+    @media print{button{display:none}}</style></head><body>
+    <h1>${esc(r.titulo)}</h1><div class="sub">Generado el ${new Date().toLocaleString('es-EC')}</div>
+    <table><tr><th></th><th>Esta semana</th><th>Semana anterior</th></tr>
+    ${r.filas.map(([k, v, ant, fl]) => `<tr><td>${k}</td><td>${esc(v)} ${fl}</td><td class="n">${esc(ant)}</td></tr>`).join('')}</table>
+    <div class="pie">📦 Cacao en bodega: <b>${(r.inv.total / 100).toFixed(2)} qq</b> (listo ${(r.inv.seco / 100).toFixed(2)} + por secar ${(r.inv.futuro / 100).toFixed(2)})
+    ${r.exp ? `<br>🎯 Tacho recomendado para la próxima semana: <b>${m(r.recT)}</b> (máximo ${m(r.maxT)})` : ''}</div>
+    <p><button onclick="print()" style="padding:10px 16px;font-weight:700;border-radius:10px;border:none;background:#5A3921;color:#fff">🖨️ Imprimir / Guardar PDF</button></p>
+    </body></html>`);
+  w.document.close(); setTimeout(() => { try { w.print(); } catch (e) {} }, 400);
 }
 
 /* ---------- CHAT ---------- */
