@@ -388,6 +388,108 @@ async function agenteCaja(a, dia) {
   bitacora(a.nombre, `Terminé el cuadre de ${hoyTxt}: compras ${m(totalCompras)}, ventas ${m(totalVentas)}${hayAvisos ? `, ${avisos.length} aviso(s)` : ''}.`);
 }
 
+
+/* ---------- REVISIÓN DEL AUDITOR (las mismas reglas del auditor nocturno) ---------- */
+const APP = 'index.html';
+const irA = sec => `<a class="btn sec" style="display:inline-block;margin-top:6px;padding:5px 10px;font-size:12px;text-decoration:none" href="${APP}#${sec}" target="_blank">Ir a corregir →</a>`;
+const RANGO_LB = { baba: [0.40, 1.20], semi: [0.80, 2.50], seco: [1.20, 5.00] };
+const tipoDe = nombre => /baba/i.test(nombre || '') ? 'baba' : /semi/i.test(nombre || '') ? 'semi' : 'seco';
+function precioDiaNota(pc, n) {
+  const k = n.tipo === 'baba' ? 'baba_lb' : n.tipo === 'semi_seco' ? 'semi_seco_lb' : 'seco_lb';
+  const [min, max] = n.tipo === 'baba' ? [0.1, 3] : [0.3, 6];
+  const ok = v => (v >= min && v <= max) ? v : 0;
+  const h = (Array.isArray(pc.historial) ? pc.historial : []).filter(x => x.fecha <= n.fecha).pop();
+  if (h) return ok(Number(h[k]) || 0);
+  const desde = pc.actualizado_en ? new Date(pc.actualizado_en).toLocaleDateString('en-CA') : null;
+  return (desde && n.fecha >= desde) ? ok(Number(pc[k]) || 0) : 0;
+}
+function pagoDeMas(pc, n) {
+  const dia = precioDiaNota(pc, n); if (!(dia > 0)) return 0;
+  const obs = n.observacion || '';
+  const te = obs.match(/tacho entero: (\d+) × \$(\d+(?:\.\d+)?)/i);
+  if (te) {
+    let extra = (Number(te[2]) - dia * 50) * Number(te[1]);
+    const mx = obs.match(/\+ (\d+) por libra a \$([\d.]+)\/lb/);
+    if (mx) extra += (Number(mx[2]) - dia) * (Array.isArray(n.pesadas) ? n.pesadas : []).filter(x => x.tacho === false).reduce((t, x) => t + Number(x.bruto) - Number(x.tara || 0), 0);
+    return Math.round(extra * 100) / 100;
+  }
+  const tag = obs.match(/\[precio:([\d.]+)\|(\w+)\]/);
+  const pLb = tag ? Number(tag[1]) / (tag[2] === 'tacho' ? 50 : tag[2] === 'qq' ? 100 : 1) : Number(n.precio_lb);
+  return Math.round((pLb - dia) * Number(n.libras_netas) * 100) / 100;
+}
+async function revisionAuditor(dia) {
+  const [desde, hasta] = rango(dia);
+  const H = [];
+  const [V, C, DV, DC, MC, L, PS, INV, NA, ND, CC, G, AS, EST] = await Promise.all([
+    sb.from('ventas').select('id,fecha,total,cobrado,saldo,estado').eq('fecha', dia).eq('estado', 'confirmada'),
+    sb.from('compras').select('id,fecha,total,pagado,saldo,estado').eq('fecha', dia).eq('estado', 'confirmada'),
+    sb.from('detalle_ventas').select('cantidad,precio_unitario,costo_unitario,productos(nombre),ventas!inner(fecha,estado)').eq('ventas.fecha', dia),
+    sb.from('detalle_compras').select('cantidad,precio_unitario,productos(nombre),compras!inner(fecha,estado)').eq('compras.fecha', dia),
+    sb.from('movimientos_caja').select('referencia_id').gte('fecha', diaMas(dia, -3) + 'T00:00:00-05:00').lt('fecha', hasta),
+    sb.from('lotes').select('codigo,costo_unitario,notas,productos(nombre)').eq('fecha_ingreso', dia),
+    sb.from('procesos_secado').select('cantidad_entrada,cantidad_salida,rendimiento,notas').eq('fecha', dia).not('cantidad_salida', 'is', null),
+    sb.from('inventario').select('cantidad,productos(nombre)').lt('cantidad', 0),
+    sb.from('notas_compra').select('numero,fecha').eq('estado', 'aprobada').is('compra_id', null).gte('fecha', diaMas(dia, -7)),
+    sb.from('notas_compra').select('numero,fecha,tipo,libras_netas,total,precio_lb,observacion,pesadas,comprador_id,proveedor_nombre,created_at,estado').eq('fecha', dia).neq('estado', 'anulada'),
+    sb.from('cierres_caja').select('fecha,estado,abierta_en,efectivo_esperado,efectivo_contado').or(`estado.eq.abierta,fecha.eq.${dia}`),
+    sb.from('gastos').select('categoria,descripcion,monto').eq('fecha', dia).gt('monto', 300),
+    sb.from('asistencias').select('pago_dia,fecha').eq('fecha', dia).gt('pago_dia', 60),
+    sb.from('negocio_estado').select('pc:estado->precios_campo').eq('negocio_codigo', 'SM-CACAO').maybeSingle()
+  ]);
+  const conCaja = new Set((MC.data || []).map(x => x.referencia_id));
+  // 1-2. plata que no entró / no salió de la caja
+  (V.data || []).filter(v => Number(v.cobrado) > 0 && !conCaja.has(v.id)).forEach(v => H.push(['rojo', `Venta de ${m(v.total)} cobrada que no entró a la caja`, `Cobrado ${m(v.cobrado)}, pero no hay movimiento de caja. Seguramente se anotó fuera de la app.`, irA('ventas')]));
+  (C.data || []).filter(c => Number(c.pagado) > 0 && !conCaja.has(c.id)).forEach(c => H.push(['rojo', `Compra de ${m(c.total)} pagada que no salió de la caja`, `Pagado ${m(c.pagado)} sin movimiento de caja.`, irA('compras')]));
+  // 3. totales que no cuadran
+  [...(V.data || []).map(x => ['Venta', x.total, x.cobrado, x.saldo]), ...(C.data || []).map(x => ['Compra', x.total, x.pagado, x.saldo])]
+    .filter(([, t, p, sa]) => Math.abs(Number(t) - Number(p) - Number(sa)) > 0.01)
+    .forEach(([q, t, p, sa]) => H.push(['ambar', `${q} de ${m(t)} no cuadra`, `Pagado ${m(p)} + saldo ${m(sa)} no da el total.`, '']));
+  // 4. precios por libra raros (casi siempre quintal vs libra)
+  const raro = (nombre, v) => { const [a, b] = RANGO_LB[tipoDe(nombre)]; return v > 0 && (v < a || v > b); };
+  (DV.data || []).filter(d => d.ventas?.estado === 'confirmada').forEach(d => {
+    if (raro(d.productos?.nombre, Number(d.precio_unitario))) H.push(['rojo', `Venta de ${esc(d.productos?.nombre)} a $${Number(d.precio_unitario).toFixed(2)} la libra`, `No es normal. ¿Se anotó en quintales o arrobas en vez de libras? (${lb(d.cantidad)} lb).`, irA('ventas')]);
+    if (raro(d.productos?.nombre, Number(d.costo_unitario))) H.push(['ambar', `Costo de ${esc(d.productos?.nombre)} raro: $${Number(d.costo_unitario).toFixed(2)}/lb`, 'Viene de un lote con el costo mal calculado (revisa el secado o la compra de ese lote). La ganancia de esa venta sale mal.', irA('inventario')]);
+  });
+  (DC.data || []).filter(d => d.compras?.estado === 'confirmada' && raro(d.productos?.nombre, Number(d.precio_unitario)))
+    .forEach(d => H.push(['rojo', `Compra de ${esc(d.productos?.nombre)} a $${Number(d.precio_unitario).toFixed(2)} la libra`, `${lb(d.cantidad)} lb. Revisa si se puso el precio por quintal o un punto mal.`, irA('compras')]));
+  // 5-6. lotes y secados raros
+  (L.data || []).filter(l => raro(l.productos?.nombre, Number(l.costo_unitario))).forEach(l => H.push(['ambar', `Lote ${esc(l.codigo)} con costo de $${Number(l.costo_unitario).toFixed(2)}/lb`, esc(l.notas || 'Costo fuera de lo normal.'), irA('inventario')]));
+  (L.data || []).forEach(l => {
+    const mm = (l.notas || '').match(/Secado: ([\d.]+) lb de (baba|semi seco) → ([\d.]+) lb/); if (!mm) return;
+    const r = Number(mm[3]) / Number(mm[1]) * 100, [a, b] = mm[2] === 'baba' ? [25, 45] : [70, 98];
+    if (r < a || r > b) H.push([r < a - 10 || r > b + 10 ? 'rojo' : 'ambar', `Secado con rendimiento de ${r.toFixed(1)}%`, `${lb(mm[1])} lb de ${mm[2]} → ${lb(mm[3])} lb de seco. Lo normal es ${a}–${b}%. ¿Número mal digitado?`, irA('secado')]);
+  });
+  // 7. inventario negativo
+  (INV.data || []).forEach(i => H.push(['rojo', `Inventario negativo de ${esc(i.productos?.nombre)}`, `${lb(i.cantidad)} lb. Se vendió o secó más de lo que había.`, irA('inventario')]));
+  // 8. notas aprobadas sin compra
+  if ((NA.data || []).length) H.push(['ambar', `${NA.data.length} nota(s) aprobadas sin compra`, 'N° ' + NA.data.map(n => n.numero).join(', ') + '. No entraron al inventario.', irA('notas_campo')]);
+  // 9. notas duplicadas
+  const ns = (ND.data || []).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1);
+  for (let i = 1; i < ns.length; i++) for (let j = 0; j < i; j++) {
+    const a = ns[j], b = ns[i];
+    if (Number(a.libras_netas) === Number(b.libras_netas) && Number(a.total) === Number(b.total) && Math.abs(new Date(b.created_at) - new Date(a.created_at)) < 15 * 60000)
+      H.push(['ambar', `Posible nota repetida: N° ${a.numero} y N° ${b.numero}`, `Las dos con ${lb(a.libras_netas)} lb y ${m(a.total)}, con pocos minutos de diferencia.`, irA('notas_campo')]);
+  }
+  // 10. caja
+  (CC.data || []).forEach(c => {
+    if (c.estado === 'abierta' && c.fecha < dia) H.push(['ambar', `Quedó una caja abierta del ${fmtDia(c.fecha)}`, 'Ciérrala para que el cuadre de los días siguientes salga bien.', irA('cierre_caja')]);
+    if (c.estado === 'cerrada' && c.fecha === dia && c.efectivo_contado !== null) {
+      const d = Number(c.efectivo_contado) - Number(c.efectivo_esperado);
+      if (Math.abs(d) > 5) H.push(['rojo', `Al cerrar la caja ${d > 0 ? 'sobró' : 'faltó'} ${m(Math.abs(d))}`, `Debía haber ${m(c.efectivo_esperado)} y contaste ${m(c.efectivo_contado)}.`, '']);
+    }
+  });
+  // 11. montos grandes
+  (G.data || []).forEach(g => H.push(['ambar', `Gasto grande: ${m(g.monto)}`, `${esc(g.categoria || '')} ${esc(g.descripcion || '')}. ¿Está bien digitado?`, irA('gastos')]));
+  (AS.data || []).forEach(x => H.push(['ambar', `Pago a trabajador de ${m(x.pago_dia)} en un día`, '¿Está bien digitado?', irA('trabajadores')]));
+  // 12. precio del día
+  const pc = EST.data?.pc || {};
+  [['baba_lb', 'baba', [0.1, 3], 50, 'tacho'], ['semi_seco_lb', 'semi seco', [0.3, 6], 1, 'libra'], ['seco_lb', 'seco', [0.3, 6], 100, 'quintal']].forEach(([k, nom, [a, b], f, u]) => {
+    const v = Number(pc[k]); if (v && (v < a || v > b)) H.push(['rojo', `El precio del día de ${nom} está mal puesto`, `Dice $${v} por libra. Corrígelo en SM CACAO → Notas de campo → Precio del día (va por ${u}).`, irA('notas_campo')]);
+  });
+  ns.map(n => [n, pagoDeMas(pc, n)]).filter(([, x]) => x > 1).forEach(([n, x]) => H.push(['ambar', `Nota N° ${n.numero}: pagó ${m(x)} más que el precio del día`, `${esc(n.proveedor_nombre || '')} · ${lb(n.libras_netas)} lb de ${n.tipo === 'semi_seco' ? 'semi seco' : n.tipo}.`, irA('notas_campo')]));
+  return H;
+}
+
 /* ---------- AGENTE VIGILANTE ---------- */
 async function agenteVigilante(a, dia) {
   await paso(a, 'Hago mi ronda por el negocio 🔎', 'ronda.iniciar()');
@@ -439,9 +541,17 @@ async function agenteVigilante(a, dia) {
   const totDeuda = sumar(deudas, 'saldo');
   if (totDeuda > 0.004) hallazgos.push(['ambar', `Debes ${m(totDeuda)} a productores`, `${deudas.length} compra(s) con saldo pendiente.`]);
 
+  await paso(a, 'Buscando errores de digitación (las reglas del auditor de la noche)…', 'auditor.revisar(' + dia + ')');
+  try {
+    const aud = await revisionAuditor(dia);
+    hallazgos.unshift(...aud.filter(h => h[0] === 'rojo'));
+    hallazgos.push(...aud.filter(h => h[0] !== 'rojo'));
+    if (!aud.length) hallazgos.push(['verde', 'Sin errores de digitación', 'Ventas, compras, precios, secados, caja e inventario del día se ven bien.']);
+  } catch (e) { hallazgos.push(['ambar', 'No pude terminar la revisión de errores', esc(e.message || String(e))]); }
+
   const rojos = hallazgos.filter(h => h[0] === 'rojo').length, ambar = hallazgos.filter(h => h[0] === 'ambar').length;
   ESTADO[a.id] = { informe: `<div class="sub">Ronda de las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })} · revisé notas, precios, ganancia, capital y deudas.</div>` +
-    hallazgos.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : c === 'ambar' ? '⚠️' : '✅'} ${esc(t)}</b>${d}</div>`).join('') };
+    hallazgos.map(([c, t, d, link]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : c === 'ambar' ? '⚠️' : '✅'} ${t}</b>${d}${link ? '<br>' + link : ''}</div>`).join('') };
   contarAvisos('vig', rojos, ambar);
   chips(a.id, [rojos ? `🚨 ${rojos} urgente${rojos > 1 ? 's' : ''}` : '🚨 0', `⚠️ ${ambar}`]);
   ponerEstado(a.id, rojos || ambar ? 'alerta' : 'listo', rojos ? `Encontré <b>${rojos} cosa${rojos > 1 ? 's' : ''} urgente${rojos > 1 ? 's' : ''}</b> y ${ambar} aviso${ambar === 1 ? '' : 's'}. Tócame.` : ambar ? `Ronda terminada: ${ambar} aviso${ambar > 1 ? 's' : ''}. Tócame para verlos.` : 'Ronda terminada. Todo en orden ✓');

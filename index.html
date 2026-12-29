@@ -5105,6 +5105,15 @@ async function guardarUsuarioAdmin(id){
         }
 
 
+        // ============ ENLACES DIRECTOS (index.html#secado, #notas_campo, #cxc…) ============
+        // La Oficina de agentes abre la app en la sección donde hay que corregir algo.
+        (function abrirSeccionDelEnlace() {
+            const ir = () => { const sec = (location.hash || '').slice(1); if (sec && document.getElementById(sec)) { try { showSection(sec); } catch (e) {} } };
+            let intentos = 0;
+            const esperar = setInterval(() => { intentos++; if (window.perfilUsuario?.empresa_id && window.rolUsuario) { clearInterval(esperar); ir(); } else if (intentos > 60) clearInterval(esperar); }, 500);
+            window.addEventListener('hashchange', ir);
+        })();
+
         // ============ SECADO EN DOS PASOS ============
         // Paso 1 saca el cacao del inventario (el más antiguo primero) y lo deja en procesos_secado "en secado"
         // (cantidad_salida vacía). Paso 2 anota lo que salió: crea el lote de seco con el costo de lo que entró.
