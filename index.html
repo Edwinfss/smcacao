@@ -4944,6 +4944,22 @@ async function guardarUsuarioAdmin(id){
             }
             const rendimiento = librasSecoObtenidas / librasOrigenAUsar * 100;
             const [minR, maxR] = origen === 'baba' ? [25, 45] : [70, 98];
+            // Fuera de estos límites el número es imposible (casi siempre un error al digitar,
+            // p. ej. 9.98 en vez de 998): no se deja guardar.
+            const [minDuro, maxDuro] = origen === 'baba' ? [15, 55] : [50, 99];
+            if (rendimiento < minDuro || rendimiento > maxDuro) {
+                let sugerencia = '';
+                for (const f of [10, 100, 1000, 0.1, 0.01]) {
+                    const r = rendimiento * f;
+                    if (r >= minR && r <= maxR) {
+                        const s = Math.round(librasSecoObtenidas * f * 100) / 100;
+                        sugerencia = ` ¿Quisiste decir ${s.toLocaleString('es-EC')} lb de seco? Escríbelo sin puntos de miles.`;
+                        break;
+                    }
+                }
+                mostrarToast(`No se puede guardar: ${librasOrigenAUsar.toLocaleString('es-EC')} lb de ${origen === 'baba' ? 'baba' : 'semi seco'} → ${librasSecoObtenidas.toLocaleString('es-EC')} lb de seco es un rendimiento de ${rendimiento.toFixed(1)}%, imposible (lo normal es ${minR}–${maxR}%).${sugerencia}`, "error");
+                return;
+            }
             if (rendimiento < minR || rendimiento > maxR) {
                 if (!confirm(`Revisa los números: ${librasOrigenAUsar.toLocaleString('es-EC')} lb de ${origen === 'baba' ? 'baba' : 'semi seco'} → ${librasSecoObtenidas.toLocaleString('es-EC')} lb de seco es un rendimiento de ${rendimiento.toFixed(1)}%, fuera de lo normal (${minR}–${maxR}%).\n\n¿Está bien así?`)) return;
             }
