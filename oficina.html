@@ -257,7 +257,8 @@ const AGENTES = [
   { id: 'caja', nombre: 'Ruperta', rol: 'Agente de caja', pelo: '#3B2314', ropa: '#2E7D32', gafas: false, trabajar: agenteCaja },
   { id: 'vig', nombre: 'Tomás', rol: 'Vigilante de errores', pelo: '#1C1C1C', ropa: '#B26A00', gafas: true, trabajar: agenteVigilante },
   { id: 'cta', nombre: 'Don H', rol: 'Cuentas de la semana', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, trabajar: agenteCuentas },
-  { id: 'pre', nombre: 'Lucía', rol: 'Precio del día', pelo: '#6D3B1F', ropa: '#C2185B', gafas: false, trabajar: agentePrecios }
+  { id: 'pre', nombre: 'Lucía', rol: 'Precio del día', pelo: '#6D3B1F', ropa: '#C2185B', gafas: false, trabajar: agentePrecios },
+  { id: 'cob', nombre: 'Doña Carmen', rol: 'Cobranza y deudas', pelo: '#5D4037', ropa: '#00838F', gafas: true, trabajar: agenteCobranza }
 ];
 const ESTADO = {};   // id -> {estado, globo, chips, informe}
 
@@ -595,6 +596,71 @@ async function configCalc() {
 function tachoMaximo(exportQq, conv, gastosQq, ganQq) { return (exportQq - gastosQq - (ganQq || 0)) / (conv * 100) * 50; }
 
 
+
+/* ---------- AGENTE DE COBRANZA (Doña Carmen) ---------- */
+const DIAS_COBRO = 7;
+function diasDesde(item) {
+  let f = null;
+  if (item.fecha_iso) f = new Date(item.fecha_iso + 'T00:00:00');
+  else if (/^\d{4}-\d{2}-\d{2}/.test(item.fecha || '')) f = new Date(item.fecha.slice(0, 10) + 'T00:00:00');
+  else { const mm = String(item.fecha || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (mm) f = new Date(+mm[3], +mm[2] - 1, +mm[1]); }
+  if (!f || isNaN(f)) return null;
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((hoy - f) / 86400000));
+}
+function enlaceWhatsApp(tel, texto) {
+  let n = String(tel || '').replace(/\D/g, '');
+  if (n.startsWith('0')) n = '593' + n.slice(1); else if (n.length === 9) n = '593' + n;
+  return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
+}
+async function datosDeudas() {
+  const [{ data: est }, { data: ventas }, { data: compras }, { data: clientes }, { data: provs }] = await Promise.all([
+    sb.from('negocio_estado').select('estado').eq('negocio_codigo', 'SM-CACAO').maybeSingle(),
+    sb.from('ventas').select('id,fecha,saldo,clientes(nombre,telefono)').eq('estado', 'confirmada').gt('saldo', 0.009),
+    sb.from('compras').select('id,fecha,saldo,proveedores(nombre,telefono)').eq('estado', 'confirmada').gt('saldo', 0.009),
+    sb.from('clientes').select('nombre,telefono'),
+    sb.from('proveedores').select('nombre,telefono')
+  ]);
+  const telDe = (lista, nombre) => ((lista || []).find(x => (x.nombre || '').trim().toLowerCase() === String(nombre || '').trim().toLowerCase()) || {}).telefono || '';
+  const cxc = (est?.estado?.cxc || []).filter(c => Number(c.saldo) > 0.004);
+  const cxp = (est?.estado?.cxp || []).filter(c => Number(c.saldo) > 0.004);
+  const ventasEnCxc = new Set(cxc.map(c => c.venta_id).filter(Boolean)), comprasEnCxp = new Set(cxp.map(c => c.compra_id).filter(Boolean));
+  const meDeben = [
+    ...cxc.map(c => ({ nombre: c.cliente, saldo: Number(c.saldo), dias: diasDesde(c), desc: c.desc || '', tel: c.telefono || telDe(clientes, c.cliente) })),
+    ...(ventas || []).filter(v => !ventasEnCxc.has(v.id)).map(v => ({ nombre: v.clientes?.nombre || 'Cliente', saldo: Number(v.saldo), dias: diasDesde(v), desc: 'Venta del ' + fmtDia(v.fecha), tel: v.clientes?.telefono || '' }))
+  ].sort((a, b) => (b.dias || 0) - (a.dias || 0));
+  const debo = [
+    ...cxp.map(c => ({ nombre: c.proveedor, saldo: Number(c.saldo), dias: diasDesde(c), desc: c.desc || '', tel: telDe(provs, c.proveedor) })),
+    ...(compras || []).filter(c => !comprasEnCxp.has(c.id)).map(c => ({ nombre: c.proveedores?.nombre || 'Productor', saldo: Number(c.saldo), dias: diasDesde(c), desc: 'Compra del ' + fmtDia(c.fecha), tel: c.proveedores?.telefono || '' }))
+  ].sort((a, b) => (b.dias || 0) - (a.dias || 0));
+  return { meDeben, debo };
+}
+const textoCobro = d => `Buenos días ${String(d.nombre || '').split(' ')[0]}, le saluda SM CACAO. Le recordamos que tiene un saldo pendiente de $${d.saldo.toFixed(2)}${d.dias ? ` desde hace ${d.dias} día${d.dias === 1 ? '' : 's'}` : ''}${d.desc ? ` (${d.desc.trim()})` : ''}. ¿Cuándo nos puede cancelar? Muchas gracias.`;
+const textoPago = d => `Buenos días ${String(d.nombre || '').split(' ')[0]}, le saluda SM CACAO. Tenemos pendiente pagarle $${d.saldo.toFixed(2)}${d.desc ? ` (${d.desc.trim()})` : ''}. ¿Cuándo puede pasar a retirarlo?`;
+async function agenteCobranza(a, dia) {
+  await paso(a, 'Reviso quién te debe y a quién le debes 📒', 'deudas.revisar()');
+  const { meDeben, debo } = await datosDeudas();
+  const totC = meDeben.reduce((t, x) => t + x.saldo, 0), totP = debo.reduce((t, x) => t + x.saldo, 0);
+  await paso(a, `Te deben <b>${m(totC)}</b> (${meDeben.length}) y tú debes <b>${m(totP)}</b> (${debo.length}).`, `cobrar=${totC.toFixed(2)} pagar=${totP.toFixed(2)}`);
+  const viejas = meDeben.filter(x => (x.dias || 0) > DIAS_COBRO);
+  const fila = (d, cobrar) => `<div class="linea" style="align-items:center;gap:8px;flex-wrap:wrap"><span><b>${esc(d.nombre)}</b> <span class="sub">${d.dias === null ? '' : `· hace ${d.dias} día${d.dias === 1 ? '' : 's'}`}${d.desc ? ' · ' + esc(d.desc) : ''}</span></span>
+      <span style="display:flex;gap:6px;align-items:center"><b style="color:${cobrar && (d.dias || 0) > DIAS_COBRO ? 'var(--rojo)' : 'inherit'}">${m(d.saldo)}</b>
+      <a class="btn" style="padding:5px 9px;font-size:12px;text-decoration:none;background:#25D366" target="_blank" href="${enlaceWhatsApp(d.tel, cobrar ? textoCobro(d) : textoPago(d))}">📲 ${cobrar ? 'Cobrar' : 'Avisar'}</a></span></div>`;
+  const informe = `<div class="sub">Revisado a las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}. El botón abre WhatsApp con el mensaje listo${meDeben.concat(debo).some(x => !x.tel) ? ' (si no hay celular guardado, eliges el contacto)' : ''}.</div>
+    <div class="grande"><span>📥 Te deben</span><b>${m(totC)}</b></div>
+    ${meDeben.length ? meDeben.map(d => fila(d, true)).join('') : '<div class="vacio">Nadie te debe. 👍</div>'}
+    ${viejas.length ? `<div class="item rojo"><b class="t">⏰ ${viejas.length} deuda${viejas.length > 1 ? 's' : ''} de más de ${DIAS_COBRO} días</b>Suman ${m(viejas.reduce((t, x) => t + x.saldo, 0))}. Mándales el recordatorio hoy.</div>` : ''}
+    <div class="grande" style="margin-top:14px"><span>📤 Tú debes</span><b>${m(totP)}</b></div>
+    ${debo.length ? debo.map(d => fila(d, false)).join('') : '<div class="vacio">No le debes a nadie. 👍</div>'}
+    <div style="margin-top:10px">${irA('cxc')} ${irA('cxp')}</div>`;
+  ESTADO[a.id] = { informe };
+  contarAvisos('cob', viejas.length ? 1 : 0, 0);
+  chips(a.id, [`📥 ${m(totC)}`, `📤 ${m(totP)}`]);
+  ponerEstado(a.id, viejas.length ? 'alerta' : 'listo', viejas.length ? `<b>${esc(viejas[0].nombre)}</b>${viejas.length > 1 ? ` y ${viejas.length - 1} más` : ''} te debe${viejas.length > 1 ? 'n' : ''} hace más de ${DIAS_COBRO} días. Tócame para cobrar.` : meDeben.length ? `Te deben ${m(totC)}, nada atrasado. Tócame para verlo.` : 'Nadie te debe ✓');
+  pantalla(a.id, 'deudas listas ✓');
+  bitacora(a.nombre, `Te deben ${m(totC)} · debes ${m(totP)}${viejas.length ? ` · ${viejas.length} atrasada(s)` : ''}.`);
+}
+
 /* ---------- AGENTE DE PRECIOS (Lucía) ---------- */
 // Calcula cuánto se puede pagar hoy con el precio del exportador, los gastos y el rendimiento REAL de los secados.
 async function calcPrecios() {
@@ -704,6 +770,7 @@ let agenteChat = 'caja';
 const RAPIDAS = {
   caja: ['¿Cuánto compré hoy?', '¿Cuánto compré ayer?', '¿Cuántas notas faltan aprobar?', '¿Cuánto salió de caja hoy?'],
   vig: ['¿Hay algo urgente?', '¿Quién me vendió más caro?', '¿A quién le debo?', '¿Estoy ganando?'],
+  cob: ['¿Quién me debe?', '¿A quién le debo?', '¿Cuánto me deben en total?'],
   pre: ['¿Cuánto puedo pagar hoy por tacho?', '¿Cuál es mi rendimiento real?', '¿El precio del día deja ganancia?'],
   cta: ['¿Cuánto seco tengo?', '¿Cuánto gané esta semana?', '¿A cuánto pago el tacho?', '¿Quién me vende más?', '¿Cuál es mi rendimiento?']
 };
@@ -735,6 +802,17 @@ async function responder(t) {
   const semana = /semana|7 d/.test(t);
   const num = (t.match(/(\d{2,3}(?:[.,]\d+)?)/) || [])[1];
 
+  if (/qui[eé]n me debe|me deben/.test(t)) {
+    const { meDeben } = await datosDeudas();
+    if (!meDeben.length) return 'Nadie te debe. 👍';
+    const tot = meDeben.reduce((s2, x) => s2 + x.saldo, 0);
+    return `Te deben <b>${m(tot)}</b>:<br>` + meDeben.map(d => `· <b>${esc(d.nombre)}</b> ${m(d.saldo)}${d.dias !== null ? ` (hace ${d.dias} día${d.dias === 1 ? '' : 's'})` : ''} — <a target="_blank" href="${enlaceWhatsApp(d.tel, textoCobro(d))}">cobrar por WhatsApp</a>`).join('<br>');
+  }
+  if (agenteChat === 'cob' && /le debo|debo/.test(t)) {
+    const { debo } = await datosDeudas();
+    if (!debo.length) return 'No le debes a nadie. 👍';
+    return `Debes <b>${m(debo.reduce((s2, x) => s2 + x.saldo, 0))}</b>:<br>` + debo.map(d => `· <b>${esc(d.nombre)}</b> ${m(d.saldo)}${d.dias !== null ? ` (hace ${d.dias} día${d.dias === 1 ? '' : 's'})` : ''}${d.desc ? ' · ' + esc(d.desc) : ''}`).join('<br>');
+  }
   if (/puedo pagar|rendimiento real|deja ganancia|precio del d[ií]a/.test(t)) {
     const P = await calcPrecios();
     if (/rendimiento real/.test(t)) return P.tandas ? `Tu rendimiento real es <b>${P.conv.toFixed(2)} lb de baba por 1 lb de seco</b> (${(100 / P.conv).toFixed(1)}%), sacado de ${P.tandas} secado${P.tandas > 1 ? 's' : ''} de los últimos 60 días: ${lb(P.ent)} lb de baba → ${lb(P.sal)} lb de seco.` : `Todavía no hay secados terminados en los últimos 60 días. Uso el de la calculadora: ${P.convConfig}.`;
