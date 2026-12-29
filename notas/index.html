@@ -681,13 +681,9 @@ async function refrescarDesdeServidor() {
     }
     if (!n.error) guardar(K.notas, n.data || []);
     try {
-      // precio del día que pone el dueño: primero en la tabla (si existe), si no en los datos del negocio
-      const pr = await sb.from('precios_campo').select('*').maybeSingle();
-      if (!pr.error && pr.data) guardar(K.precios, pr.data);
-      else {
-        const ne = await sb.from('negocio_estado').select('pc:estado->precios_campo').eq('negocio_codigo', 'SM-CACAO').maybeSingle();
-        if (!ne.error && ne.data && ne.data.pc) guardar(K.precios, ne.data.pc);
-      }
+      // precio del día que pone el dueño (guardado en los datos del negocio)
+      const ne = await sb.from('negocio_estado').select('pc:estado->precios_campo').eq('negocio_codigo', 'SM-CACAO').maybeSingle();
+      if (!ne.error && ne.data && ne.data.pc) guardar(K.precios, ne.data.pc);
     } catch (e) {}
     try {   // datos del recibo (logo, dirección, teléfono) que el dueño pone en SM CACAO
       const cr = await sb.from('negocio_estado').select('cr:estado->config_recibo').eq('negocio_codigo', 'SM-CACAO').maybeSingle();

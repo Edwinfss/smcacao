@@ -2274,7 +2274,6 @@ async function manejarSubmitLoginGate(event){
             delete nuevo.empresa_id;
             window.SM_PRECIOS_CAMPO = nuevo; precios = nuevo;
             const ok = await guardarEstadoBD();
-            try{ await supabaseClient.from('precios_campo').upsert({ empresa_id: perfilUsuario.empresa_id, ...fila, actualizado_en: nuevo.actualizado_en, actualizado_por: nuevo.actualizado_por }, { onConflict: 'empresa_id' }); }catch(e){}
             return ok ? null : { message: 'No se pudo guardar en la nube. Revisa tu señal.' };
           }
           window.ncGuardarPrecios = async function(btn){
@@ -2319,20 +2318,15 @@ async function manejarSubmitLoginGate(event){
             if(rolUsuario!=='administrador'){ mostrarToast('Solo el administrador revisa las notas de campo.','error'); return; }
             const emp = perfilUsuario.empresa_id;
             await procesarSolicitudesEliminar();
-            const [r, p, h, pr] = await Promise.all([
+            // El precio del día vive en los datos del negocio (negocio_estado); la tabla precios_campo no existe.
+            const [r, p, h, ne] = await Promise.all([
               supabaseClient.rpc('resumen_campo'),
               supabaseClient.from('notas_compra').select('*').eq('empresa_id',emp).eq('estado','pendiente').order('fecha',{ascending:true}).order('numero',{ascending:true}),
               supabaseClient.from('notas_compra').select('id,numero,fecha,comprador_id,proveedor_nombre,tipo,libras_netas,total,pagado,estado,motivo_anulacion,revisado_en').eq('empresa_id',emp).neq('estado','pendiente').order('revisado_en',{ascending:false}).limit(15),
-              supabaseClient.from('precios_campo').select('*').eq('empresa_id',emp).maybeSingle()
+              supabaseClient.from('negocio_estado').select('pc:estado->precios_campo').eq('empresa_id',emp).eq('negocio_codigo','SM-CACAO').maybeSingle()
             ]);
-            if(!pr.error && pr.data) precios = pr.data;
-            else {
-              try{
-                const ne = await supabaseClient.from('negocio_estado').select('pc:estado->precios_campo').eq('empresa_id',emp).eq('negocio_codigo','SM-CACAO').maybeSingle();
-                if(!ne.error && ne.data?.pc) window.SM_PRECIOS_CAMPO = ne.data.pc;
-              }catch(e){}
-              precios = window.SM_PRECIOS_CAMPO || null;
-            }
+            if(!ne.error && ne.data?.pc) window.SM_PRECIOS_CAMPO = ne.data.pc;
+            precios = window.SM_PRECIOS_CAMPO || null;
             pintarPrecios();
             if(r.error){ $('nc_saldos').innerHTML = `<p class="text-sm text-red-600">No se pudo cargar: ${esc(r.error.message)}</p>`; }
             const lista = r.data || [];
