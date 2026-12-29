@@ -768,7 +768,9 @@ function config() {
 function precioDiaLb(tipo) {
   const p = config().precios;
   const v = Number(tipo === 'baba' ? p.baba_lb : tipo === 'semi_seco' ? p.semi_seco_lb : p.seco_lb);
-  return v > 0 ? v : 0;
+  // Un precio por libra imposible (p. ej. 220 en vez de 2.20) no se pone solo: el trabajador lo escribe.
+  const [min, max] = tipo === 'baba' ? [0.1, 3] : [0.3, 6];
+  return v >= min && v <= max ? v : 0;
 }
 function enUnidad(lb, unidad) {
   const v = unidad === 'tacho' ? lb * 50 : unidad === 'qq' ? lb * 100 : lb;

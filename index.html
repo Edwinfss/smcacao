@@ -2272,6 +2272,11 @@ async function manejarSubmitLoginGate(event){
           async function guardarPreciosCampo(fila){
             const nuevo = { ...(window.SM_PRECIOS_CAMPO || precios || {}), ...fila, actualizado_en: new Date().toISOString(), actualizado_por: dbUsuario?.id || null };
             delete nuevo.empresa_id;
+            // Historial por día (últimos 60), para comparar cada nota con el precio que valía ESE día.
+            const hoyP = fechaLocalISO();
+            const hist = (Array.isArray(nuevo.historial) ? nuevo.historial : []).filter(x => x && x.fecha !== hoyP);
+            hist.push({ fecha: hoyP, baba_lb: nuevo.baba_lb || null, semi_seco_lb: nuevo.semi_seco_lb || null, seco_lb: nuevo.seco_lb || null });
+            nuevo.historial = hist.sort((a,b) => a.fecha < b.fecha ? -1 : 1).slice(-60);
             window.SM_PRECIOS_CAMPO = nuevo; precios = nuevo;
             const ok = await guardarEstadoBD();
             return ok ? null : { message: 'No se pudo guardar en la nube. Revisa tu señal.' };
@@ -2280,6 +2285,8 @@ async function manejarSubmitLoginGate(event){
             const t = Number($('pc_baba_tacho').value), s = Number($('pc_semi_lb').value), q = Number($('pc_seco_qq').value), u = Number($('pc_umbral').value) || 45;
             if(!(t>0) && !(s>0) && !(q>0)) return mostrarToast('Pon al menos un precio.','error');
             if(t>0 && (t<5 || t>150)) return mostrarToast('Revisa el precio del tacho: $'+t.toFixed(2)+' no parece correcto.','error');
+            if(s>0 && (s<0.3 || s>5)) return mostrarToast('El semi seco va POR LIBRA: $'+s.toFixed(2)+' no parece correcto.'+(s>=30 && s<=500 ? ' Si es por quintal, escribe '+(s/100).toFixed(2)+'.' : ''),'error');
+            if(q>0 && (q<50 || q>600)) return mostrarToast('El seco va POR QUINTAL: $'+q.toFixed(2)+' no parece correcto.'+(q>=0.5 && q<=6 ? ' Si es por libra, escribe '+(q*100).toFixed(2)+'.' : ''),'error');
             btn.disabled = true;
             const err = await guardarPreciosCampo({ baba_lb: t>0 ? Math.round(t/50*10000)/10000 : null, semi_seco_lb: s>0 ? s : null, seco_lb: q>0 ? Math.round(q/100*10000)/10000 : null, umbral_merma: u });
             btn.disabled = false;
@@ -2309,9 +2316,40 @@ async function manejarSubmitLoginGate(event){
             const mer = liv.filter(x=>x.v>=umbral-5), muy = liv.filter(x=>x.v<umbral-5);
             const prom = mer.length ? mer.reduce((s,x)=>s+x.v,0)/mer.length : 0;
             const convEst = conv*Math.min(prom,normal)/normal;
-            const dia = Number(n.precio_dia_lb)||Number(precios?.baba_lb)||Number(n.precio_lb);
+            const dia = precioDiaDe(n)||Number(precios?.baba_lb)||Number(n.precio_lb);
             const maxLb = mer.length ? dia*conv/convEst : 0;    // hasta aquí ganas lo mismo que con baba fresca
             return {umbral, liv, mer, muy, convEst, conv, maxLb, buena: mer.length>0 && Number(n.precio_lb) <= maxLb + 0.00005};
+          }
+
+          // Precio del día (por libra) que valía en la fecha de la nota, según el tipo de cacao.
+          function precioDiaDe(n){
+            const p = precios || {};
+            const k = n.tipo==='baba' ? 'baba_lb' : n.tipo==='semi_seco' ? 'semi_seco_lb' : 'seco_lb';
+            const hist = Array.isArray(p.historial) ? p.historial : [];
+            const [min, max] = n.tipo==='baba' ? [0.1, 3] : [0.3, 6];
+            const ok = v => (v >= min && v <= max) ? v : 0;   // ignora precios mal puestos (p. ej. 220 en vez de 2.20)
+            const dia = hist.filter(x => x.fecha <= n.fecha).pop();
+            if(dia) return ok(Number(dia[k]) || 0);
+            // sin historial: el precio actual vale desde el día en que se puso
+            const desde = p.actualizado_en ? new Date(p.actualizado_en).toLocaleDateString('en-CA') : null;
+            return (desde && n.fecha >= desde) ? ok(Number(p[k]) || 0) : 0;
+          }
+          // Compara lo que pagó el trabajador con el precio del día. Devuelve {dia, pagoLb, extra} o null.
+          function compararPrecioDia(n){
+            const dia = precioDiaDe(n); if(!(dia>0)) return null;
+            const obs = n.observacion || '';
+            const te = obs.match(/tacho entero: (\d+) × \$(\d+(?:\.\d+)?)/i);
+            if(te){
+              const mx = obs.match(/\+ (\d+) por libra a \$([\d.]+)\/lb/);
+              const tachoPagado = Number(te[2]), tachoDia = dia*50;
+              let extra = (tachoPagado - tachoDia) * Number(te[1]);
+              if(mx){ const resto = (Array.isArray(n.pesadas)?n.pesadas:[]).filter(x=>x.tacho===false).reduce((s,x)=>s+Number(x.bruto)-Number(x.tara||0),0); extra += (Number(mx[2]) - dia) * resto; }
+              return { dia, texto: `$${tachoPagado.toFixed(2)} el tacho vs $${tachoDia.toFixed(2)} del día`, extra: Math.round(extra*100)/100 };
+            }
+            const tag = obs.match(/\[precio:([\d.]+)\|(\w+)\]/);
+            const pagoLb = tag ? Number(tag[1]) / (tag[2]==='tacho'?50:tag[2]==='qq'?100:1) : Number(n.precio_lb);
+            const extra = Math.round((pagoLb - dia) * Number(n.libras_netas) * 100) / 100;
+            return { dia, texto: `$${pagoLb.toFixed(4)}/lb vs $${dia.toFixed(4)}/lb del día`, extra };
           }
 
           window.cargarNotasCampo = async function(){
@@ -2470,8 +2508,8 @@ async function manejarSubmitLoginGate(event){
                   <div><div style="font-size:22px;font-weight:800">${lb(n.libras_netas)} lb</div><div class="text-xs text-gray-500">${ps} pesada${ps===1?'':'s'} · ${(()=>{ const te=(n.observacion||'').match(/tacho entero: (\d+) × \$(\d+(?:\.\d+)?)/i); const mx=(n.observacion||'').match(/\+ (\d+) por libra a \$([\d.]+)\/lb/); return te ? `tacho entero: ${te[1]} × $${Number(te[2]).toFixed(2)}${mx?` + ${mx[1]} por libra a $${Number(mx[2]).toFixed(4)}/lb`:''} (= $${Number(n.precio_lb).toFixed(4)}/lb promedio)` : `$${Number(n.precio_ingresado).toFixed(2)} ${UNI[n.unidad_precio]||''} = $${Number(n.precio_lb).toFixed(4)}/lb`; })()}</div></div>
                   <div style="text-align:right"><div style="font-size:22px;font-weight:800">${m(n.total)}</div><div class="text-xs text-gray-500">Pagó ${m(n.pagado)}</div></div>
                 </div>
-                ${(()=>{ const d=Number(n.precio_dia_lb); if(!(d>0)) return ''; const dif=Number(n.precio_lb)-d; if(Math.abs(dif)<0.00005) return `<div class="text-xs" style="color:#166534;margin-top:6px">✔ Pagó el precio del día ($${d.toFixed(4)}/lb).</div>`; return `<div class="text-xs" style="color:${dif>0?'#B91C1C':'#166534'};margin-top:6px;font-weight:700">${dif>0?'⚠️ Pagó MÁS':'Pagó menos'} que el precio del día: $${Number(n.precio_lb).toFixed(4)}/lb vs $${d.toFixed(4)}/lb (${dif>0?'+':''}${m(dif*Number(n.libras_netas))} en esta nota).</div>`; })()}
-                ${(()=>{ const mm=merma(n); if(!mm) return ''; const dia=Number(n.precio_dia_lb)||Number(precios?.baba_lb)||0; const pt=(n.observacion.match(/×\s*\$(\d+(?:\.\d+)?)/)||[])[1]; const pagado=mm.liv.length*Number(pt||0); const porPeso=mm.liv.reduce((s,x)=>s+x.v,0)*(dia||Number(n.precio_lb)); let s=`<div class="text-xs" style="margin-top:6px;background:#FFF3D6;border-radius:8px;padding:6px 8px">🧺 <b>Pagó tacho entero por ${mm.liv.length} tacho${mm.liv.length>1?'s':''} de menos de ${mm.umbral} lb</b> (${mm.liv.map(x=>'N° '+(x.i+1)+': '+x.v.toFixed(2)).join(', ')}).`; if(pt) s+=` Pagó ${m(pagado)}; por peso eran ${m(porPeso)} (<b>${m(pagado-porPeso)} de más</b>).`; if(mm.muy.length) s+=` ⛔ ${mm.muy.map(x=>'N° '+(x.i+1)).join(', ')} muy liviano: revisa si venía incompleto.`; return s+'</div>'; })()}
+                ${(()=>{ const c=compararPrecioDia(n); if(!c) return ''; if(Math.abs(c.extra)<0.01) return `<div class="text-xs" style="color:#166534;margin-top:6px">✔ Pagó el precio del día (${c.texto}).</div>`; return c.extra>0 ? `<div class="text-sm" style="margin-top:6px;background:#FEE2E2;color:#991B1B;border-radius:8px;padding:6px 8px;font-weight:700">⚠️ Pagó MÁS que el precio del día: ${c.texto}. Son <b>${m(c.extra)} de más</b> en esta nota.</div>` : `<div class="text-xs" style="color:#166534;margin-top:6px">Pagó menos que el precio del día: ${c.texto} (${m(-c.extra)} menos).</div>`; })()}
+                ${(()=>{ const mm=merma(n); if(!mm) return ''; const dia=precioDiaDe(n)||Number(precios?.baba_lb)||0; const pt=(n.observacion.match(/×\s*\$(\d+(?:\.\d+)?)/)||[])[1]; const pagado=mm.liv.length*Number(pt||0); const porPeso=mm.liv.reduce((s,x)=>s+x.v,0)*(dia||Number(n.precio_lb)); let s=`<div class="text-xs" style="margin-top:6px;background:#FFF3D6;border-radius:8px;padding:6px 8px">🧺 <b>Pagó tacho entero por ${mm.liv.length} tacho${mm.liv.length>1?'s':''} de menos de ${mm.umbral} lb</b> (${mm.liv.map(x=>'N° '+(x.i+1)+': '+x.v.toFixed(2)).join(', ')}).`; if(pt) s+=` Pagó ${m(pagado)}; por peso eran ${m(porPeso)} (<b>${m(pagado-porPeso)} de más</b>).`; if(mm.muy.length) s+=` ⛔ ${mm.muy.map(x=>'N° '+(x.i+1)).join(', ')} muy liviano: revisa si venía incompleto.`; return s+'</div>'; })()}
                 ${debe>0.004?`<div class="text-xs" style="color:#7A4B00;margin-top:6px">Le quedó debiendo ${m(debe)} al productor: al aprobar, pasa a <b>Por Pagar</b>.</div>`:''}
                 ${obsLimpia(n)?`<div class="text-sm" style="margin-top:6px;background:#F8F4EC;border-radius:8px;padding:6px 8px">💬 ${esc(obsLimpia(n))}</div>`:''}
                 <details style="margin-top:8px"><summary class="text-sm" style="cursor:pointer;color:#1B5E20;font-weight:700">Ver pesadas</summary>${tablaPesadas(n)}</details>
