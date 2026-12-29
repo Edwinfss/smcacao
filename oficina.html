@@ -258,7 +258,8 @@ const AGENTES = [
   { id: 'vig', nombre: 'Tomás', rol: 'Vigilante de errores', pelo: '#1C1C1C', ropa: '#B26A00', gafas: true, trabajar: agenteVigilante },
   { id: 'cta', nombre: 'Don H', rol: 'Cuentas de la semana', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, trabajar: agenteCuentas },
   { id: 'pre', nombre: 'Lucía', rol: 'Precio del día', pelo: '#6D3B1F', ropa: '#C2185B', gafas: false, trabajar: agentePrecios },
-  { id: 'cob', nombre: 'Doña Carmen', rol: 'Cobranza y deudas', pelo: '#5D4037', ropa: '#00838F', gafas: true, trabajar: agenteCobranza }
+  { id: 'cob', nombre: 'Doña Carmen', rol: 'Cobranza y deudas', pelo: '#5D4037', ropa: '#00838F', gafas: true, trabajar: agenteCobranza },
+  { id: 'sec', nombre: 'Don Pancho', rol: 'Secado', pelo: '#BDBDBD', ropa: '#F9A825', gafas: false, trabajar: agenteSecado }
 ];
 const ESTADO = {};   // id -> {estado, globo, chips, informe}
 
@@ -597,6 +598,65 @@ function tachoMaximo(exportQq, conv, gastosQq, ganQq) { return (exportQq - gasto
 
 
 
+
+/* ---------- AGENTE DE SECADO (Don Pancho) ---------- */
+const DIAS_SECADO_AVISO = 8, DIAS_SECADO_URGENTE = 12;
+const NOM_ORIGEN = { baba: 'baba', semi_seco: 'semi seco' };
+async function datosSecado() {
+  const hoy = hoyLocal(), ini = hoy.slice(0, 8) + '01';
+  const iniAnt = (() => { const d = new Date(ini + 'T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })();
+  const [{ data: proc }, { data: term }, { data: lotes }] = await Promise.all([
+    sb.from('procesos_secado').select('fecha,cantidad_entrada,notas').is('cantidad_salida', null).order('fecha'),
+    sb.from('procesos_secado').select('fecha,cantidad_entrada,cantidad_salida,notas').not('cantidad_salida', 'is', null).gte('fecha', iniAnt),
+    sb.from('lotes').select('fecha_ingreso,notas').like('codigo', 'SEC%').gte('fecha_ingreso', iniAnt)
+  ]);
+  const leer = p => { try { return JSON.parse(p.notas || '{}') || {}; } catch (e) { return {}; } };
+  // tandas terminadas (las de dos pasos + las del secado rápido), sin números imposibles
+  const tandas = [], vistos = new Set();
+  (term || []).forEach(p => { const o = leer(p).origen || 'baba'; tandas.push({ fecha: p.fecha, origen: o, ent: Number(p.cantidad_entrada), sal: Number(p.cantidad_salida) }); vistos.add(Number(p.cantidad_entrada).toFixed(2) + '|' + Number(p.cantidad_salida).toFixed(2)); });
+  (lotes || []).forEach(l => { const mm = (l.notas || '').match(/Secado: ([\d.]+) lb de (baba|semi seco) → ([\d.]+) lb/); if (!mm || vistos.has(Number(mm[1]).toFixed(2) + '|' + Number(mm[3]).toFixed(2))) return; tandas.push({ fecha: l.fecha_ingreso, origen: mm[2] === 'baba' ? 'baba' : 'semi_seco', ent: Number(mm[1]), sal: Number(mm[3]) }); });
+  const valida = t => { const r = t.sal / t.ent; return t.origen === 'baba' ? r >= 0.15 && r <= 0.55 : r >= 0.5 && r <= 0.99; };
+  const imposibles = tandas.filter(t => !valida(t));
+  const rend = lista => { const b = lista.filter(t => t.origen === 'baba' && valida(t)); const e = b.reduce((s2, t) => s2 + t.ent, 0), sa = b.reduce((s2, t) => s2 + t.sal, 0); return e ? { pct: sa / e * 100, ent: e, sal: sa, n: b.length } : null; };
+  const rMes = rend(tandas.filter(t => t.fecha >= ini)), rAnt = rend(tandas.filter(t => t.fecha >= iniAnt && t.fecha < ini));
+  const rRef = rMes || rAnt;   // para estimar lo que va a salir
+  const hoyD = new Date(hoy + 'T00:00:00');
+  const enProceso = (proc || []).map(p => { const d = leer(p); const ent = Number(p.cantidad_entrada); const pct = d.origen === 'semi_seco' ? 85 : (rRef ? rRef.pct : 100 / 3.64);
+    return { fecha: p.fecha, origen: d.origen || 'baba', ent, costo: Number(d.costo || 0), dias: Math.round((hoyD - new Date(p.fecha + 'T00:00:00')) / 86400000), esperado: ent * pct / 100 }; });
+  return { enProceso, rMes, rAnt, imposibles, hoy };
+}
+async function agenteSecado(a, dia) {
+  await paso(a, 'Voy a ver cómo va el secado ☀️', 'secado.revisar()');
+  const D = await datosSecado();
+  const totEnt = D.enProceso.reduce((t, x) => t + x.ent, 0), totEsp = D.enProceso.reduce((t, x) => t + x.esperado, 0), totCosto = D.enProceso.reduce((t, x) => t + x.costo, 0);
+  await paso(a, D.enProceso.length ? `Hay <b>${D.enProceso.length}</b> tanda${D.enProceso.length > 1 ? 's' : ''} secando: ${lb(totEnt)} lb.` : 'No hay nada secándose ahora.', 'en_secado = ' + totEnt.toFixed(2));
+  const H = [];
+  D.enProceso.forEach(p => {
+    const c = p.dias >= DIAS_SECADO_URGENTE ? 'rojo' : p.dias >= DIAS_SECADO_AVISO ? 'ambar' : 'verde';
+    H.push([c, `${lb(p.ent)} lb de ${NOM_ORIGEN[p.origen]} · ${p.dias} día${p.dias === 1 ? '' : 's'} secando`,
+      `Desde el ${fmtDia(p.fecha)}. Deberían salir unas <b>${lb(p.esperado)} lb de seco</b> (${(p.esperado / 100).toFixed(2)} qq). Costo: ${m(p.costo)}.` +
+      (c !== 'verde' ? ` ${c === 'rojo' ? 'Lleva mucho tiempo: revisa si ya está seco o si se olvidó anotar lo que salió.' : 'Ya debería estar por salir.'}<br>${irA('secado')}` : '')]);
+  });
+  if (D.enProceso.length) H.unshift(['verde', `Saldrán unas ${lb(totEsp)} lb de seco (${(totEsp / 100).toFixed(2)} qq)`, `De ${lb(totEnt)} lb en secado, que te costaron ${m(totCosto)}.${D.rMes || D.rAnt ? '' : ' (Calculado con el rendimiento de la calculadora: todavía no hay secados terminados.)'}`]);
+  await paso(a, 'Comparando el rendimiento de este mes con el anterior…', 'rendimiento.comparar()');
+  if (D.rMes) {
+    const dif = D.rAnt ? D.rMes.pct - D.rAnt.pct : null;
+    H.push([dif !== null && dif < -2 ? 'ambar' : 'verde', `Rendimiento de este mes: ${D.rMes.pct.toFixed(1)}%`,
+      `${lb(D.rMes.ent)} lb de baba → ${lb(D.rMes.sal)} lb de seco en ${D.rMes.n} tanda${D.rMes.n > 1 ? 's' : ''} (${(100 / D.rMes.pct).toFixed(2)} lb de baba por lb de seco).` +
+      (dif !== null ? ` El mes pasado fue ${D.rAnt.pct.toFixed(1)}%: ${dif >= 0 ? 'subió' : 'bajó'} ${Math.abs(dif).toFixed(1)} puntos${dif < -2 ? '. La merma está subiendo: revisa si la baba viene más aguada o si se está secando de más.' : '.'}` : '')]);
+  } else if (D.rAnt) H.push(['verde', `Rendimiento del mes pasado: ${D.rAnt.pct.toFixed(1)}%`, 'Este mes todavía no hay secados terminados.']);
+  else H.push(['ambar', 'Todavía no tengo secados terminados para medir tu rendimiento', `Usa SM CACAO → Proceso Secado: "Meter a secar" y después "Terminar" con lo que salió.<br>${irA('secado')}`]);
+  if (D.imposibles.length) H.push(['ambar', `${D.imposibles.length} secado${D.imposibles.length > 1 ? 's' : ''} con números imposibles (no los cuento)`, D.imposibles.map(t => `${fmtDia(t.fecha)}: ${lb(t.ent)} lb → ${lb(t.sal)} lb (${(t.sal / t.ent * 100).toFixed(1)}%)`).join(' · ')]);
+  const rojos = H.filter(h => h[0] === 'rojo').length, ambar = H.filter(h => h[0] === 'ambar' && !/imposibles/.test(h[1])).length;
+  ESTADO[a.id] = { informe: `<div class="sub">Revisado a las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}.</div>` +
+    H.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : c === 'ambar' ? '⚠️' : '✅'} ${t}</b>${d}</div>`).join('') };
+  contarAvisos('sec', rojos, ambar);
+  chips(a.id, [`☀️ ${lb(totEnt)} lb`, D.rMes ? `📈 ${D.rMes.pct.toFixed(1)}%` : '📈 —']);
+  ponerEstado(a.id, rojos || ambar ? 'alerta' : 'listo', rojos ? 'Hay una tanda que lleva <b>demasiados días</b>. Tócame.' : D.enProceso.length ? `Secando ${lb(totEnt)} lb; saldrán unas <b>${lb(totEsp)} lb</b> de seco.` : 'No hay nada secándose ✓');
+  pantalla(a.id, 'secado revisado ✓');
+  bitacora(a.nombre, D.enProceso.length ? `${D.enProceso.length} tanda(s) secando, ${lb(totEnt)} lb → ~${lb(totEsp)} lb de seco.` : 'Nada secándose.');
+}
+
 /* ---------- AGENTE DE COBRANZA (Doña Carmen) ---------- */
 const DIAS_COBRO = 7;
 function diasDesde(item) {
@@ -770,6 +830,7 @@ let agenteChat = 'caja';
 const RAPIDAS = {
   caja: ['¿Cuánto compré hoy?', '¿Cuánto compré ayer?', '¿Cuántas notas faltan aprobar?', '¿Cuánto salió de caja hoy?'],
   vig: ['¿Hay algo urgente?', '¿Quién me vendió más caro?', '¿A quién le debo?', '¿Estoy ganando?'],
+  sec: ['¿Qué tengo secando?', '¿Cuánto seco me va a salir?', '¿Cómo va mi rendimiento este mes?'],
   cob: ['¿Quién me debe?', '¿A quién le debo?', '¿Cuánto me deben en total?'],
   pre: ['¿Cuánto puedo pagar hoy por tacho?', '¿Cuál es mi rendimiento real?', '¿El precio del día deja ganancia?'],
   cta: ['¿Cuánto seco tengo?', '¿Cuánto gané esta semana?', '¿A cuánto pago el tacho?', '¿Quién me vende más?', '¿Cuál es mi rendimiento?']
@@ -802,6 +863,13 @@ async function responder(t) {
   const semana = /semana|7 d/.test(t);
   const num = (t.match(/(\d{2,3}(?:[.,]\d+)?)/) || [])[1];
 
+  if (/tengo secando|va a salir|secando|rendimiento este mes/.test(t)) {
+    const D = await datosSecado();
+    if (/rendimiento/.test(t)) return D.rMes ? `Este mes tu baba rinde <b>${D.rMes.pct.toFixed(1)}%</b> (${(100 / D.rMes.pct).toFixed(2)} lb de baba por lb de seco), en ${D.rMes.n} tanda(s).` + (D.rAnt ? ` El mes pasado: ${D.rAnt.pct.toFixed(1)}%.` : '') : 'Este mes todavía no hay secados terminados.';
+    if (!D.enProceso.length) return 'No tienes nada secándose ahora.';
+    const esp = D.enProceso.reduce((s2, x) => s2 + x.esperado, 0);
+    return `Tienes <b>${D.enProceso.length}</b> tanda(s) secando:<br>` + D.enProceso.map(p => `· ${lb(p.ent)} lb de ${NOM_ORIGEN[p.origen]} desde el ${fmtDia(p.fecha)} (${p.dias} días) → unas ${lb(p.esperado)} lb de seco`).join('<br>') + `<br>En total saldrían unas <b>${lb(esp)} lb</b> (${(esp / 100).toFixed(2)} qq).`;
+  }
   if (/qui[eé]n me debe|me deben/.test(t)) {
     const { meDeben } = await datosDeudas();
     if (!meDeben.length) return 'Nadie te debe. 👍';
