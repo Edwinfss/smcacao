@@ -2286,6 +2286,8 @@ async function manejarSubmitLoginGate(event){
             v('pc_semi_lb', p.semi_seco_lb ? Number(p.semi_seco_lb) : '');
             v('pc_seco_qq', p.seco_lb ? Math.round(p.seco_lb*100*100)/100 : '');
             v('pc_umbral', p.umbral_merma || 45);
+            const sug = window.SM_PRECIO_SUGERIDO;   // viene de la Oficina (Lucía): se pone en las casillas y el dueño decide si guarda
+            if (sug) { window.SM_PRECIO_SUGERIDO = null; if (sug.tacho > 0) $('pc_baba_tacho').value = sug.tacho; if (sug.seco > 0) $('pc_seco_qq').value = sug.seco; setTimeout(() => { try { $('pc_baba_tacho').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} mostrarToast('Lucía sugiere ' + (sug.tacho > 0 ? '$' + sug.tacho.toFixed(2) + ' el tacho' : '') + (sug.seco > 0 ? ' y $' + sug.seco.toFixed(2) + ' el qq de seco' : '') + '. Revisa y dale Guardar.'); }, 300); }
             $('pc_info').textContent = p.actualizado_en ? 'Actualizado: ' + new Date(p.actualizado_en).toLocaleString('es-EC',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : 'Todavía no has puesto el precio del día.';
             ncPreviewPrecios();
           }
@@ -5108,7 +5110,12 @@ async function guardarUsuarioAdmin(id){
         // ============ ENLACES DIRECTOS (index.html#secado, #notas_campo, #cxc…) ============
         // La Oficina de agentes abre la app en la sección donde hay que corregir algo.
         (function abrirSeccionDelEnlace() {
-            const ir = () => { const sec = (location.hash || '').slice(1); if (sec && document.getElementById(sec)) { try { showSection(sec); } catch (e) {} } };
+            const ir = () => {
+                const [sec, qs] = (location.hash || '').slice(1).split('?');
+                if (!sec || !document.getElementById(sec)) return;
+                if (qs) { const q = new URLSearchParams(qs); window.SM_PRECIO_SUGERIDO = { tacho: Number(q.get('tacho')) || 0, seco: Number(q.get('seco')) || 0 }; }
+                try { showSection(sec); } catch (e) {}
+            };
             let intentos = 0;
             const esperar = setInterval(() => { intentos++; if (window.perfilUsuario?.empresa_id && window.rolUsuario) { clearInterval(esperar); ir(); } else if (intentos > 60) clearInterval(esperar); }, 500);
             window.addEventListener('hashchange', ir);

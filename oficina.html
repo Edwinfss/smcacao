@@ -35,7 +35,7 @@ main{max-width:1150px;margin:0 auto;padding:14px}
 .letrero{background:var(--cacao);color:var(--oro);font-weight:900;letter-spacing:2px;padding:8px 14px;border-radius:8px;font-size:13px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
 .reloj-pared{width:46px;height:46px;border-radius:50%;background:#fff;border:4px solid var(--cacao);position:relative}
 .reloj-pared i{position:absolute;left:50%;top:50%;width:2px;background:var(--cacao);transform-origin:bottom center;border-radius:2px}
-.escritorios{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}
+.escritorios{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:10px}
 @media(max-width:760px){.escritorios{grid-template-columns:1fr}.ventana{width:84px}.letrero{font-size:11px}}
 
 .puesto{position:relative;background:rgba(255,255,255,.55);backdrop-filter:blur(2px);border-radius:18px;padding:12px 12px 14px;cursor:pointer;transition:transform .15s;border:2px solid transparent}
@@ -256,7 +256,8 @@ const rango = dia => { const d = new Date(dia + 'T00:00:00-05:00'); const f = ne
 const AGENTES = [
   { id: 'caja', nombre: 'Ruperta', rol: 'Agente de caja', pelo: '#3B2314', ropa: '#2E7D32', gafas: false, trabajar: agenteCaja },
   { id: 'vig', nombre: 'Tomás', rol: 'Vigilante de errores', pelo: '#1C1C1C', ropa: '#B26A00', gafas: true, trabajar: agenteVigilante },
-  { id: 'cta', nombre: 'Don H', rol: 'Cuentas de la semana', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, trabajar: agenteCuentas }
+  { id: 'cta', nombre: 'Don H', rol: 'Cuentas de la semana', pelo: '#9E9E9E', ropa: '#5C6BC0', gafas: true, trabajar: agenteCuentas },
+  { id: 'pre', nombre: 'Lucía', rol: 'Precio del día', pelo: '#6D3B1F', ropa: '#C2185B', gafas: false, trabajar: agentePrecios }
 ];
 const ESTADO = {};   // id -> {estado, globo, chips, informe}
 
@@ -593,6 +594,65 @@ async function configCalc() {
 }
 function tachoMaximo(exportQq, conv, gastosQq, ganQq) { return (exportQq - gastosQq - (ganQq || 0)) / (conv * 100) * 50; }
 
+
+/* ---------- AGENTE DE PRECIOS (Lucía) ---------- */
+// Calcula cuánto se puede pagar hoy con el precio del exportador, los gastos y el rendimiento REAL de los secados.
+async function calcPrecios() {
+  const hace60 = diaMas(hoyLocal(), -60), hace7 = diaMas(hoyLocal(), -7);
+  const [{ data: est }, { data: ps }, { data: lotes }, { data: notas7 }] = await Promise.all([
+    sb.from('negocio_estado').select('estado').eq('negocio_codigo', 'SM-CACAO').maybeSingle(),
+    sb.from('procesos_secado').select('cantidad_entrada,cantidad_salida,notas,fecha').not('cantidad_salida', 'is', null).gte('fecha', hace60),
+    sb.from('lotes').select('notas,fecha_ingreso').like('codigo', 'SEC%').gte('fecha_ingreso', hace60),
+    sb.from('notas_compra').select('tipo,libras_netas,total,fecha').eq('tipo', 'baba').gte('fecha', hace7).neq('estado', 'anulada')
+  ]);
+  const cc = est?.estado?.config_calculadora || {}, pc = est?.estado?.precios_campo || {};
+  // rendimiento real de baba (se descartan los números imposibles, menos de 15% o más de 55%)
+  let ent = 0, sal = 0, tandas = 0; const vistos = new Set();
+  (ps || []).forEach(p => { let d = {}; try { d = JSON.parse(p.notas || '{}'); } catch (e) {} if (d.origen !== 'baba') return; const r = p.cantidad_salida / p.cantidad_entrada; if (r < 0.15 || r > 0.55) return; ent += Number(p.cantidad_entrada); sal += Number(p.cantidad_salida); tandas++; vistos.add(Number(p.cantidad_entrada).toFixed(2) + '|' + Number(p.cantidad_salida).toFixed(2)); });
+  (lotes || []).forEach(l => { const mm = (l.notas || '').match(/Secado: ([\d.]+) lb de baba → ([\d.]+) lb/); if (!mm) return; const e = Number(mm[1]), s2 = Number(mm[2]); if (vistos.has(e.toFixed(2) + '|' + s2.toFixed(2))) return; if (s2 / e < 0.15 || s2 / e > 0.55) return; ent += e; sal += s2; tandas++; });
+  const convConfig = Number(cc.conversion) || 3.64;
+  const conv = sal > 0 ? ent / sal : convConfig;
+  const exp = Number(cc.exportador_qq) || 0, gastosQq = (Number(cc.gastos_lb) || 0) * 100, margenQq = (Number(cc.margen_lb) || 0) * 100;
+  const tachoMax = exp ? tachoMaximo(exp, conv, gastosQq, 0) : 0;
+  const tachoRec = exp ? tachoMaximo(exp, conv, gastosQq, margenQq) : 0;
+  const secoRec = exp ? exp - margenQq : 0;             // seco comprado ya seco: no paga secado
+  const tachoDia = Number(pc.baba_lb) > 0.1 && Number(pc.baba_lb) < 3 ? Number(pc.baba_lb) * 50 : 0;
+  const lbB = sumar(notas7, 'libras_netas'), promTacho = lbB > 0 ? sumar(notas7, 'total') / lbB * 50 : 0;
+  const ganQqConTacho = t => exp - gastosQq - (t / 50) * conv * 100;
+  return { cc, pc, exp, conv, convConfig, tandas, ent, sal, gastosQq, margenQq, tachoMax, tachoRec, secoRec, tachoDia, promTacho, ganQqConTacho };
+}
+const enlacePublicar = (tacho, secoQq) => `${APP}#notas_campo?tacho=${tacho.toFixed(2)}${secoQq ? '&seco=' + secoQq.toFixed(2) : ''}`;
+async function agentePrecios(a, dia) {
+  await paso(a, 'Voy a calcular cuánto puedes pagar hoy 🧮', 'precios.calcular()');
+  const P = await calcPrecios();
+  await paso(a, P.tandas ? `Tu rendimiento real: <b>${P.conv.toFixed(2)} lb de baba por 1 lb de seco</b> (${P.tandas} secado${P.tandas > 1 ? 's' : ''}).` : `Aún no hay secados terminados: uso tu rendimiento de la calculadora (${P.convConfig}).`, 'rendimiento = ' + P.conv.toFixed(2));
+  const H = [];
+  if (!P.exp) {
+    H.push(['ambar', 'No sé a cuánto paga el exportador', `Escríbelo en SM CACAO → Compras → calculadora de baba y vuelvo a calcular.<br>${irA('compras')}`]);
+  } else {
+    await paso(a, `Exportador a <b>${m(P.exp)}</b> el quintal. Tacho máximo para no perder: <b>${m(P.tachoMax)}</b>.`, 'tacho.max = ' + P.tachoMax.toFixed(2));
+    H.push(['verde', `Paga hasta ${m(P.tachoRec)} el tacho`, `Así ganas ${m(P.margenQq)} por quintal (tu margen). <b>${m(P.tachoMax)}</b> es el máximo para no perder nada.<br><span class="sub">Exportador ${m(P.exp)}/qq − gastos ${m(P.gastosQq)}/qq, con ${P.conv.toFixed(2)} lb de baba por lb de seco.</span><br><a class="btn" style="display:inline-block;margin-top:8px;padding:7px 12px;font-size:13px;text-decoration:none" href="${enlacePublicar(P.tachoRec, P.secoRec)}" target="_blank">📲 Publicar ${m(P.tachoRec)} el tacho y ${m(P.secoRec)} el qq de seco</a>`]);
+    if (P.tachoDia) {
+      const g = P.ganQqConTacho(P.tachoDia);
+      H.push([P.tachoDia > P.tachoMax ? 'rojo' : P.tachoDia > P.tachoRec + 0.01 ? 'ambar' : 'verde',
+        P.tachoDia > P.tachoMax ? `Con el precio del día (${m(P.tachoDia)}) pierdes ${m(-g)} por quintal` : `Con el precio del día (${m(P.tachoDia)}) ganas ${m(g)} por quintal`,
+        P.tachoDia > P.tachoRec + 0.01 ? `Está por encima de lo recomendado (${m(P.tachoRec)}). Bájalo o sube tu precio de venta.` : 'Está dentro de lo recomendado.']);
+    } else H.push(['ambar', 'No tienes precio del día de baba', `Publícalo con el botón de arriba para que los trabajadores compren a ese precio.`]);
+    if (P.promTacho) H.push([P.promTacho > P.tachoMax ? 'rojo' : P.promTacho > P.tachoRec + 0.01 ? 'ambar' : 'verde', `Esta semana pagaste en promedio ${m(P.promTacho)} el tacho`, `Con eso ${P.ganQqConTacho(P.promTacho) >= 0 ? 'ganas' : 'pierdes'} ${m(Math.abs(P.ganQqConTacho(P.promTacho)))} por quintal.`]);
+    H.push(['verde', `Seco ya seco: paga hasta ${m(P.secoRec)} el quintal`, `${m(P.exp)} del exportador menos tu margen de ${m(P.margenQq)}. Si ese seco tiene gastos (flete, limpieza), réstalos.`]);
+  }
+  if (P.tandas && Math.abs(P.conv - P.convConfig) / P.convConfig > 0.05)
+    H.push(['ambar', `Tu rendimiento real (${P.conv.toFixed(2)}) es distinto al de la calculadora (${P.convConfig})`, `Pon ${P.conv.toFixed(2)} en SM CACAO → Compras → calculadora de baba para que todos los cálculos salgan con tu número real.<br>${irA('compras')}`]);
+  const rojos = H.filter(h => h[0] === 'rojo').length, ambar = H.filter(h => h[0] === 'ambar').length;
+  ESTADO[a.id] = { informe: `<div class="sub">Calculado a las ${new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })} · rendimiento real de los últimos 60 días.</div>` +
+    H.map(([c, t, d]) => `<div class="item ${c}"><b class="t">${c === 'rojo' ? '🚨' : c === 'ambar' ? '⚠️' : '✅'} ${t}</b>${d}</div>`).join('') };
+  contarAvisos('pre', rojos, ambar);
+  chips(a.id, P.exp ? [`🧺 hasta ${m(P.tachoRec)}`, `⚖️ ${P.conv.toFixed(2)}`] : ['🧺 sin exportador']);
+  ponerEstado(a.id, rojos || ambar ? 'alerta' : 'listo', P.exp ? `Hoy puedes pagar hasta <b>${m(P.tachoRec)}</b> el tacho. Tócame para publicarlo.` : 'Necesito el precio del exportador. Tócame.');
+  pantalla(a.id, 'precio listo ✓');
+  bitacora(a.nombre, P.exp ? `Tacho recomendado ${m(P.tachoRec)} (máximo ${m(P.tachoMax)}), rendimiento ${P.conv.toFixed(2)}.` : 'Falta el precio del exportador.');
+}
+
 /* ---------- AGENTE DE CUENTAS (Don H) ---------- */
 async function agenteCuentas(a, dia) {
   const d1 = diaMas(dia, -6);
@@ -644,6 +704,7 @@ let agenteChat = 'caja';
 const RAPIDAS = {
   caja: ['¿Cuánto compré hoy?', '¿Cuánto compré ayer?', '¿Cuántas notas faltan aprobar?', '¿Cuánto salió de caja hoy?'],
   vig: ['¿Hay algo urgente?', '¿Quién me vendió más caro?', '¿A quién le debo?', '¿Estoy ganando?'],
+  pre: ['¿Cuánto puedo pagar hoy por tacho?', '¿Cuál es mi rendimiento real?', '¿El precio del día deja ganancia?'],
   cta: ['¿Cuánto seco tengo?', '¿Cuánto gané esta semana?', '¿A cuánto pago el tacho?', '¿Quién me vende más?', '¿Cuál es mi rendimiento?']
 };
 function elegirAgenteChat(id) {
@@ -673,6 +734,14 @@ async function responder(t) {
   const nomDia = dia === hoy ? 'hoy' : dia === diaMas(hoy, -1) ? 'ayer' : 'el ' + fmtDia(dia);
   const semana = /semana|7 d/.test(t);
   const num = (t.match(/(\d{2,3}(?:[.,]\d+)?)/) || [])[1];
+
+  if (/puedo pagar|rendimiento real|deja ganancia|precio del d[ií]a/.test(t)) {
+    const P = await calcPrecios();
+    if (/rendimiento real/.test(t)) return P.tandas ? `Tu rendimiento real es <b>${P.conv.toFixed(2)} lb de baba por 1 lb de seco</b> (${(100 / P.conv).toFixed(1)}%), sacado de ${P.tandas} secado${P.tandas > 1 ? 's' : ''} de los últimos 60 días: ${lb(P.ent)} lb de baba → ${lb(P.sal)} lb de seco.` : `Todavía no hay secados terminados en los últimos 60 días. Uso el de la calculadora: ${P.convConfig}.`;
+    if (!P.exp) return 'Primero escribe el precio del exportador en SM CACAO → Compras → calculadora de baba.';
+    if (/deja ganancia|precio del d[ií]a/.test(t)) return P.tachoDia ? `Con el precio del día de <b>${m(P.tachoDia)}</b> el tacho ${P.ganQqConTacho(P.tachoDia) >= 0 ? 'ganas' : '<b>pierdes</b>'} <b>${m(Math.abs(P.ganQqConTacho(P.tachoDia)))}</b> por quintal de seco. Lo recomendado es hasta ${m(P.tachoRec)}.` : 'No tienes precio del día de baba publicado.';
+    return `Hoy puedes pagar hasta <b>${m(P.tachoRec)} el tacho</b> (ganando ${m(P.margenQq)}/qq). El máximo para no perder es ${m(P.tachoMax)}. <a href="${enlacePublicar(P.tachoRec, P.secoRec)}" target="_blank">Publicarlo →</a>`;
+  }
 
   if (/inventario|seco tengo|cu[aá]nto seco|tengo .*(qq|quintal|seco)|alcanza/.test(t)) {
     const inv = await inventarioSeco();
