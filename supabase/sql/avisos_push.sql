@@ -55,11 +55,14 @@ declare c record;
 begin
   select url_funcion, secreto into c from config_push where id = 1;
   if c.url_funcion is not null then
-    perform net.http_post(
-      url := c.url_funcion,
-      body := jsonb_build_object('aviso_id', new.id),
-      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secreto', c.secreto)
-    );
+    begin
+      perform net.http_post(
+        url := c.url_funcion,
+        body := jsonb_build_object('aviso_id', new.id),
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secreto', c.secreto)
+      );
+    exception when others then null;   -- si falla el aviso, no se traba nada
+    end;
   end if;
   return null;
 end $$;
@@ -72,7 +75,10 @@ create or replace function public.avisar_nota_nueva()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.estado = 'pendiente' then
-    insert into avisos_app (empresa_id, tipo, referencia_id) values (new.empresa_id, 'nota', new.id);
+    begin
+      insert into avisos_app (empresa_id, tipo, referencia_id) values (new.empresa_id, 'nota', new.id);
+    exception when others then null;   -- la nota se guarda aunque falle el aviso
+    end;
   end if;
   return null;
 end $$;
@@ -86,7 +92,10 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.estado = 'confirmada' and coalesce(new.total, 0) > 0
      and (tg_op = 'INSERT' or coalesce(old.total, 0) = 0) then
-    insert into avisos_app (empresa_id, tipo, referencia_id) values (new.empresa_id, 'venta', new.id);
+    begin
+      insert into avisos_app (empresa_id, tipo, referencia_id) values (new.empresa_id, 'venta', new.id);
+    exception when others then null;   -- la venta se guarda aunque falle el aviso
+    end;
   end if;
   return null;
 end $$;
@@ -98,7 +107,10 @@ create or replace function public.avisar_cobro()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.tipo = 'ingreso' and new.referencia_tipo = 'abono_cxc' then
-    insert into avisos_app (empresa_id, tipo, referencia_id) values (new.empresa_id, 'cobro', new.id);
+    begin
+      insert into avisos_app (empresa_id, tipo, referencia_id) values (new.empresa_id, 'cobro', new.id);
+    exception when others then null;   -- el cobro se guarda aunque falle el aviso
+    end;
   end if;
   return null;
 end $$;
